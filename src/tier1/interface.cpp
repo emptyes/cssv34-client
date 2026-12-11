@@ -402,8 +402,9 @@ CSysModule *Sys_LoadModule( const char *pModuleName, Sys_Flags flags /* = SYS_NO
 			char szPrefixedModuleName[1024];
 			const char* pFileName = strrchr(szModuleName, '/');
 			pFileName = pFileName ? pFileName + 1 : szModuleName;
+			// "dir/name.so" -> "dir/libname.so", "name.so" -> "libname.so"
 			Q_snprintf(szPrefixedModuleName, sizeof(szPrefixedModuleName),
-					"%.*s/lib%s", (int)(pFileName - szModuleName),
+					"%.*slib%s", (int)(pFileName - szModuleName),
 					szModuleName, pFileName);
 			
 			bFound = stat(szPrefixedModuleName, &statBuf) == 0;
