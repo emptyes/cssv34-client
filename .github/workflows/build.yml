@@ -97,6 +97,25 @@ jobs:
         python waf install
         if ($LASTEXITCODE -ne 0) { throw "waf install failed" }
 
+    # Optional Vulkan renderer: DXVK (Direct3D 9 on Vulkan, zlib license) in bin\dxvk,
+    # used only when the game is started with -dxvk (see launcher_main).
+    - name: Add DXVK
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $ver = '3.2.1'
+        $sha = '18798917339c189a6b310f7f72a52fb85bbffc3b2c947b7934b5d271e522405c'
+        Invoke-WebRequest "https://github.com/doitsujin/dxvk/releases/download/v$ver/dxvk-$ver.tar.gz" -OutFile dxvk.tgz
+        if ((Get-FileHash dxvk.tgz -Algorithm SHA256).Hash -ne $sha) { throw "DXVK archive checksum mismatch" }
+        New-Item -ItemType Directory -Force dxvk_tmp | Out-Null
+        tar -xzf dxvk.tgz -C dxvk_tmp
+        $dst = 'win64_build\bin\dxvk'
+        New-Item -ItemType Directory -Force $dst | Out-Null
+        Copy-Item "dxvk_tmp\dxvk-$ver\x64\d3d9.dll" $dst
+        Invoke-WebRequest "https://raw.githubusercontent.com/doitsujin/dxvk/v$ver/LICENSE" -OutFile "$dst\LICENSE.txt"
+        Set-Content -Path "$dst\README.txt" -Value "DXVK $ver (https://github.com/doitsujin/dxvk), unmodified x64 d3d9.dll. Used when the game is started with -dxvk." -Encoding utf8
+        Get-ChildItem $dst | Format-Table Name, Length
+
     - name: Pack game and debug symbols
       shell: pwsh
       run: |

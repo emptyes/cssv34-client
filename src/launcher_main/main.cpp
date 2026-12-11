@@ -9,6 +9,8 @@
 #include <stdio.h>
 #include <assert.h>
 #include <direct.h>
+#include <ctype.h>
+#include <string.h>
 #endif
 #if defined( _X360 )
 #define _XBOX
@@ -90,6 +92,46 @@ static char *GetBaseDir( const char *pszBuffer )
 
 extern int ClearStandbyList();
 
+//-----------------------------------------------------------------------------
+// Purpose: true if the command line has the given parameter as a separate word
+//-----------------------------------------------------------------------------
+static bool HasCommandLineParm( const char *pCmdLine, const char *pParm )
+{
+	if ( !pCmdLine )
+		return false;
+
+	size_t nLen = strlen( pParm );
+	for ( const char *p = pCmdLine; ( p = strstr( p, pParm ) ) != NULL; p += nLen )
+	{
+		bool bStart = ( p == pCmdLine ) || isspace( (unsigned char)p[-1] ) || p[-1] == '"';
+		bool bEnd = p[nLen] == 0 || isspace( (unsigned char)p[nLen] ) || p[nLen] == '"';
+		if ( bStart && bEnd )
+			return true;
+	}
+	return false;
+}
+
+//-----------------------------------------------------------------------------
+// Purpose: -dxvk: render through DXVK (Direct3D 9 on Vulkan) from bin\dxvk\d3d9.dll.
+// The DLL is loaded before anything imports d3d9.dll: Windows resolves a DLL name that is
+// already loaded to that module, so shaderapidx9.dll then uses DXVK instead of the system d3d9.dll.
+//-----------------------------------------------------------------------------
+static void LoadDXVK( const char *pRootDir )
+{
+	char szPath[MAX_PATH];
+	_snprintf( szPath, sizeof( szPath ), "%s\\bin\\dxvk\\d3d9.dll", pRootDir );
+	szPath[sizeof( szPath ) - 1] = '\0';
+
+	if ( !LoadLibraryEx( szPath, NULL, LOAD_WITH_ALTERED_SEARCH_PATH ) )
+	{
+		char szBuf[1024];
+		_snprintf( szBuf, sizeof( szBuf ), "-dxvk: failed to load %s (error %lu).\n\n"
+			"The game will use the system Direct3D 9.", szPath, GetLastError() );
+		szBuf[sizeof( szBuf ) - 1] = '\0';
+		MessageBox( 0, szBuf, "Launcher Warning", MB_OK | MB_ICONWARNING );
+	}
+}
+
 int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow )
 {
 	// Must add 'bin' to the path....
@@ -114,6 +156,9 @@ int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
 	szBuffer[sizeof( szBuffer ) - 1] = '\0';
 	assert( len < sizeof( szBuffer ) );
 	_putenv( szBuffer );
+
+	if ( HasCommandLineParm( lpCmdLine, "-dxvk" ) )
+		LoadDXVK( pRootDir );
 
 	// Assemble the full path to our "launcher.dll"
 	_snprintf( szBuffer, sizeof( szBuffer ), "%s\\bin\\launcher.dll", pRootDir );
