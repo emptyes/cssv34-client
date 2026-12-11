@@ -11,8 +11,13 @@
 // Profiling build (waf configure --enable-tracy): the engine's profiling zones (tmZone, and the
 // VPROF macros in vprof.h) are sent to the Tracy profiler. In normal builds they compile to nothing.
 #if defined( TRACY_ENABLE ) && !defined( RC_INVOKED )
+// Some headers (Havok's base_types.h for MSVC) "#define inline __forceinline", which breaks the
+// standard headers that Tracy includes: hide such a macro while including it.
+#pragma push_macro( "inline" )
+#undef inline
 #include <string.h>
 #include "tracy/Tracy.hpp"
+#pragma pop_macro( "inline" )
 
 #define TRACY_ZONE_VAR_CAT_( a, b )		a##b
 #define TRACY_ZONE_VAR_CAT( a, b )		TRACY_ZONE_VAR_CAT_( a, b )
