@@ -79,7 +79,7 @@ ColorCorrectionLookup_t::~ColorCorrectionLookup_t( )
 void ColorCorrectionLookup_t::AllocTexture()
 {
 	char name[64];
-	sprintf( name, "ColorCorrection - %p", m_Handle );
+	sprintf( name, "ColorCorrection - %p", (void *)m_Handle );
 
 	m_pColorCorrectionTexture = ITextureInternal::CreateProceduralTexture( name, TEXTURE_GROUP_OTHER,
 		COLOR_CORRECTION_TEXTURE_SIZE, COLOR_CORRECTION_TEXTURE_SIZE, COLOR_CORRECTION_TEXTURE_SIZE,

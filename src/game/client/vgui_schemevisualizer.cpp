@@ -179,7 +179,7 @@ void CSchemeVisualizer::AddFontsToList()
 #ifdef POSIX
 	const char strOAccent[] = { (char)0xc3, (char)0x93, (char)0x00 };	// UTF-8 for U+00D3 (LATIN CAPITAL LETTER O WITH ACUTE)
 #else
-	const uint8 strOAccent[] = { (char)0xd3, (char)0x00	};
+	const uint8 strOAccent[] = { 0xd3, 0x00 };
 #endif
 	// Stick an intl character in here to test accents (O')
 	CFmtStr fmtText( "ABCDEFGHIJKLMN%sPQRSTUVWXYZabcdefhijklmnopqrstuvwxyz0123456789!@#$%%^&*()-_=+", strOAccent );

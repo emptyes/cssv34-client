@@ -97,7 +97,7 @@ static LRESULT CALLBACK MatSurfaceWindowProc( HWND hwnd, UINT uMsg, WPARAM wPara
 	{
 		s_hLastHWnd = hwnd;
 		event.m_nType = IE_IMESetWindow;
-		event.m_nData = (int)s_hLastHWnd;
+		event.m_nData = (int)(intp)s_hLastHWnd;	// window handles have 32 significant bits
 		g_pInputSystem->PostUserEvent( event );
 	}
 
