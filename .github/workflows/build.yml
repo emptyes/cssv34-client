@@ -164,6 +164,13 @@ jobs:
         Set-Content -Path "$dst\README.txt" -Value "DXVK $ver (https://github.com/doitsujin/dxvk), unmodified x64 d3d9.dll. Used when the game is started with -dxvk." -Encoding utf8
         Get-ChildItem $dst | Format-Table Name, Length
 
+    # Files of the client that aren't built: copied into the game folder (cstrike)
+    - name: Add client content
+      shell: pwsh
+      run: |
+        Copy-Item -Recurse -Force src\game\cstrike_content\* win64_build\cstrike\
+        Get-ChildItem -Recurse win64_build\cstrike\resource | Format-Table FullName, Length
+
     - name: Pack game and debug symbols
       shell: pwsh
       run: |

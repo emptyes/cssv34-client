@@ -11,7 +11,6 @@
 #include "EngineInterface.h"
 #include "filesystem.h"
 #include "imageutils.h"
-#include <vgui_controls/Button.h>
 
 #include <KeyValues.h>
 #include <vgui/IScheme.h>
@@ -219,8 +218,7 @@ public:
 		SetMouseInputEnabled( false );
 		m_pShot = NULL;
 		m_nShotWide = m_nShotTall = 0;
-		m_nShotTime = 0;
-		m_flNextCheck = 0.0;
+		m_szShotName[0] = 0;
 		m_nTexture = -1;
 		m_nCropKey = -1;
 		m_nTexWide = m_nTexTall = 0;
@@ -233,38 +231,27 @@ public:
 			surface()->DestroyTextureID( m_nTexture );
 	}
 
-	// the shot of the map that crosshair_bg_shot (client) takes
-	static const char *ShotFile() { return "screenshots/crosshair_bg.jpg"; }
-
 	void ForgetShot()
 	{
 		free( m_pShot );
 		m_pShot = NULL;
 		m_nShotWide = m_nShotTall = 0;
-		m_nShotTime = 0;
 		m_nCropKey = -1;
-		m_flNextCheck = 0.0;
 	}
 
-	// reloads the shot when the file changes (checked once a second)
-	void CheckShot()
+	// loads resource/crosshair_bg/<name>.jpg when the selection changes; "" is no picture
+	void SelectBackground( const char *pszName )
 	{
-		double now = Plat_FloatTime();
-		if ( now < m_flNextCheck )
+		if ( !Q_strcmp( pszName, m_szShotName ) )
 			return;
-		m_flNextCheck = now + 1.0;
-
-		long nTime = g_pFullFileSystem->FileExists( ShotFile(), "MOD" ) ? g_pFullFileSystem->GetFileTime( ShotFile(), "MOD" ) : 0;
-		if ( nTime == m_nShotTime )
-			return;
+		Q_strncpy( m_szShotName, pszName, sizeof( m_szShotName ) );
 		ForgetShot();
-		m_nShotTime = nTime;
-		m_flNextCheck = now + 1.0;
-		if ( !nTime )
+		if ( !pszName[0] )
 			return;
 
-		char szFull[MAX_PATH];
-		if ( !g_pFullFileSystem->RelativePathToFullPath( ShotFile(), "MOD", szFull, sizeof( szFull ) ) )
+		char szRel[MAX_PATH], szFull[MAX_PATH];
+		Q_snprintf( szRel, sizeof( szRel ), CROSSHAIR_BG_DIR "/%s.jpg", pszName );
+		if ( !g_pFullFileSystem->RelativePathToFullPath( szRel, "GAME", szFull, sizeof( szFull ) ) )
 			return;
 		int w = 0, h = 0;
 		ConversionErrorType err = CE_SUCCESS;
@@ -283,7 +270,7 @@ public:
 	// screen that is around the crosshair. Returns false without a shot.
 	bool DrawShot( int wide, int tall, int screenTall )
 	{
-		CheckShot();
+		SelectBackground( m_pPage->GetCrosshairBackground() );
 		if ( !m_pShot || screenTall <= 0 )
 			return false;
 
@@ -439,8 +426,7 @@ private:
 	COptionsSubExtra *m_pPage;
 	unsigned char *m_pShot;		// RGBA
 	int m_nShotWide, m_nShotTall;
-	long m_nShotTime;
-	double m_flNextCheck;
+	char m_szShotName[64];
 	int m_nTexture;
 	int m_nCropKey;
 	int m_nTexWide, m_nTexTall;
@@ -485,8 +471,10 @@ COptionsSubExtra::COptionsSubExtra( vgui::Panel *parent ) : PropertyPage( parent
 	m_pXhairPreview = new CExtraCrosshairPreview( this, "XhairPreview" );
 	m_pXhairPreviewCaption = new Label( this, "XhairPreviewCaption", EXTRA_STR_XH_PREVIEW );
 	g_pVGuiLocalize->ConvertANSIToUnicode( EXTRA_STR_XH_PREVIEW, m_wszXhairPreview, sizeof( m_wszXhairPreview ) );
-	m_pXhairShot = new Button( this, "XhairShot", EXTRA_STR_XH_SHOT, this, "XhairShot" );
-	m_pXhairShotClear = new Button( this, "XhairShotClear", EXTRA_STR_XH_SHOT_CLEAR, this, "XhairShotClear" );
+	m_pXhairBgCaption = new Label( this, "XhairBgCaption", EXTRA_STR_XH_BG );
+	g_pVGuiLocalize->ConvertANSIToUnicode( EXTRA_STR_XH_BG, m_wszXhairBg, sizeof( m_wszXhairBg ) );
+	m_pXhairBg = new CLabeledCommandComboBox( this, "XhairBg" );
+	InitBackgroundCombo();
 
 	m_pXhairColorCaption = new Label( this, "XhairColorCaption", EXTRA_STR_XH_COLOR );
 	g_pVGuiLocalize->ConvertANSIToUnicode( EXTRA_STR_XH_COLOR, m_wszXhairColor, sizeof( m_wszXhairColor ) );
@@ -742,18 +730,9 @@ int COptionsSubExtra::LayoutContent( int x, int yOffset, int wide )
 		m_pXhairPreviewCaption->SetBounds( x, y - yOffset, wide, h + 2 );
 		y += h + 2 + rowGap;
 
-		// the two buttons side by side, sized to their text
-		int buttonTall = sl.fontTall + 8;
-		int w1, w2, t;
-		m_pXhairShot->GetContentSize( w1, t );
-		m_pXhairShotClear->GetContentSize( w2, t );
-		w1 += 16;
-		w2 += 16;
-		m_pXhairShot->SetBounds( x, y - yOffset, w1, buttonTall );
-		m_pXhairShotClear->SetBounds( x + w1 + 8, y - yOffset, w2, buttonTall );
-		y += buttonTall + rowGap;
 	}
 
+	y += LayoutCombo( m_pXhairBgCaption, m_wszXhairBg, m_pXhairBg, sl, x, y, yOffset, wide );
 	y += LayoutCombo( m_pXhairColorCaption, m_wszXhairColor, m_pXhairColor, sl, x, y, yOffset, wide );
 	y += LayoutCombo( m_pXhairModeCaption, m_wszXhairMode, m_pXhairMode, sl, x, y, yOffset, wide );
 
@@ -873,33 +852,43 @@ void COptionsSubExtra::UpdateValueLabels()
 	}
 }
 
-void COptionsSubExtra::OnCommand( const char *command )
+// Backgrounds for the crosshair preview: resource/crosshair_bg/*.jpg (shots of maps shipped
+// with the client, or the player's own), plus plain dark and light halves. The choice is
+// cl_crosshair_preview_bg (client), the file name without .jpg; "" for the plain one.
+void COptionsSubExtra::InitBackgroundCombo()
 {
-	if ( !Q_stricmp( command, "XhairShot" ) )
+	m_BgNames.RemoveAll();
+	m_BgNames.AddToTail( "" );
+	FileFindHandle_t hFind;
+	for ( const char *pszFile = g_pFullFileSystem->FindFirstEx( CROSSHAIR_BG_DIR "/*.jpg", "GAME", &hFind );
+		pszFile; pszFile = g_pFullFileSystem->FindNext( hFind ) )
 	{
-		// the client hides the HUD and takes the shot once the menu is closed
-		engine->ClientCmd_Unrestricted( "crosshair_bg_shot\ngameui_hide\n" );
-		return;
+		char szName[64];
+		V_FileBase( pszFile, szName, sizeof( szName ) );
+		if ( !szName[0] || strchr( szName, ' ' ) || strchr( szName, '"' ) || strchr( szName, ';' ) )
+			continue;
+		bool bDup = false;
+		for ( int i = 0; i < m_BgNames.Count() && !bDup; i++ )
+			bDup = !Q_stricmp( m_BgNames[i], szName );
+		if ( !bDup )
+			m_BgNames.AddToTail( szName );
 	}
-	if ( !Q_stricmp( command, "XhairShotClear" ) )
+	g_pFullFileSystem->FindClose( hFind );
+
+	m_pXhairBg->SetNumberOfEditLines( MIN( m_BgNames.Count(), 10 ) );
+	m_pXhairBg->SetEditable( false );
+	for ( int i = 0; i < m_BgNames.Count(); i++ )
 	{
-		g_pFullFileSystem->RemoveFile( CExtraCrosshairPreview::ShotFile(), "MOD" );
-		m_pXhairPreview->ForgetShot();
-		m_pXhairPreview->Repaint();
-		return;
+		char cmd[128];
+		Q_snprintf( cmd, sizeof( cmd ), "cl_crosshair_preview_bg \"%s\"", m_BgNames[i].Get() );
+		m_pXhairBg->AddItem( i ? m_BgNames[i].Get() : EXTRA_STR_XH_BG_PLAIN, cmd );
 	}
-	BaseClass::OnCommand( command );
 }
 
-void COptionsSubExtra::OnThink()
+const char *COptionsSubExtra::GetCrosshairBackground()
 {
-	BaseClass::OnThink();
-	// a shot of the map needs a map
-	bool bInGame = engine->IsInGame() && !engine->IsLevelMainMenuBackground();
-	if ( m_pXhairShot->IsEnabled() != bInGame )
-		m_pXhairShot->SetEnabled( bInGame );
-	// the preview checks the file once a second
-	m_pXhairPreview->Repaint();
+	int i = m_pXhairBg->GetActiveCommandIndex();
+	return ( i > 0 && i < m_BgNames.Count() ) ? m_BgNames[i].Get() : "";
 }
 
 void COptionsSubExtra::OnResetData()
@@ -914,6 +903,15 @@ void COptionsSubExtra::OnResetData()
 		m_pXhairColor->SetInitialItem( clamp( cl_crosshaircolor.IsValid() ? cl_crosshaircolor.GetInt() : 0, 0, m_pXhairColor->GetCommandCount() - 1 ) );
 		ConVarRef cl_dynamiccrosshair( "cl_dynamiccrosshair", true );
 		m_pXhairMode->SetInitialItem( clamp( cl_dynamiccrosshair.IsValid() ? cl_dynamiccrosshair.GetInt() : 1, 0, m_pXhairMode->GetCommandCount() - 1 ) );
+		ConVarRef cl_crosshair_preview_bg( "cl_crosshair_preview_bg", true );
+		const char *pszBg = cl_crosshair_preview_bg.IsValid() ? cl_crosshair_preview_bg.GetString() : "";
+		int iBg = 0;
+		for ( int i = 1; i < m_BgNames.Count(); i++ )
+		{
+			if ( !Q_stricmp( m_BgNames[i], pszBg ) )
+				iBg = i;
+		}
+		m_pXhairBg->SetInitialItem( iBg );
 	}
 	for ( int i = 0; i < NUM_HUD_CHECKS; i++ )
 		m_pHudCheck[i]->Reset();
@@ -942,6 +940,7 @@ void COptionsSubExtra::OnApplyChanges()
 		m_pXhairCheck[i]->ApplyChanges();
 	m_pXhairColor->ApplyChanges();
 	m_pXhairMode->ApplyChanges();
+	m_pXhairBg->ApplyChanges();
 	for ( int i = 0; i < NUM_HUD_CHECKS; i++ )
 		m_pHudCheck[i]->ApplyChanges();
 	m_pShowClientMod->ApplyChanges();

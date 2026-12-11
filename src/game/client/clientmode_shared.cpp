@@ -586,14 +586,18 @@ void ClientModeShared::PostRenderVGui()
 //-----------------------------------------------------------------------------
 //-----------------------------------------------------------------------------
 // crosshair_bg_shot: a screenshot of the map without the HUD and the crosshair,
-// screenshots/crosshair_bg.jpg, that the crosshair preview in Options > Extra shows
-// behind the crosshair. Waits until the menu and the console are closed.
+// screenshots/crosshair_bg.jpg, for the backgrounds of the crosshair preview in
+// Options > Extra (resource/crosshair_bg). Waits until the menu and the console are closed.
 //-----------------------------------------------------------------------------
+// The background of the preview: the name of a resource/crosshair_bg/*.jpg without .jpg, or
+// "" for plain dark and light halves. Shots for that folder can be taken with crosshair_bg_shot.
+ConVar cl_crosshair_preview_bg( "cl_crosshair_preview_bg", "de_dust2", FCVAR_ARCHIVE, "Background of the crosshair preview in the options: a picture in resource/crosshair_bg (name without .jpg), or empty" );
+
 enum { BGSHOT_NONE, BGSHOT_WAITING, BGSHOT_HIDING };
 static int s_nBgShotState = BGSHOT_NONE;
 static int s_nBgShotFrame = 0;
 
-CON_COMMAND( crosshair_bg_shot, "Takes a screenshot of the map without the HUD (screenshots/crosshair_bg.jpg) for the crosshair preview in the options, once the menu and the console are closed" )
+CON_COMMAND( crosshair_bg_shot, "Takes a screenshot of the map without the HUD and the crosshair (screenshots/crosshair_bg.jpg), once the menu and the console are closed; copy it to resource/crosshair_bg to use it as a crosshair preview background" )
 {
 	if ( !engine->IsInGame() )
 	{
