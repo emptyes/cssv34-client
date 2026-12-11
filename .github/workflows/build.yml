@@ -139,9 +139,11 @@ jobs:
         $ssrc = (Get-ChildItem "$s\libspeex\*.c" | Where-Object { $_.Name -notlike 'test*' }).FullName
         Build-Lib 'speex' $ssrc @('/DHAVE_CONFIG_H', "/I$s\win32", "/I$s\include", "/I$s\libspeex")
 
-    # PGO profiles live in src/pgo, laid out like the build directory: <module>.pgd from an
-    # instrumented build plus the <module>!N.pgc counts recorded in the game. pgomgr merges the
-    # counts into a copy of the .pgd, and the build links the modules with it.
+    # PGO profile in src/pgo (see README.txt there): pgd.7z holds the .pgd files of an
+    # instrumented build, laid out like the build directory, and pgc.7z the <module>!N.pgc counts
+    # recorded in the game. pgomgr merges the counts into the .pgd files and the build links
+    # the modules with them. A .pgd without counts is dropped: with an empty profile every
+    # function would count as never run and be optimized for size.
     - name: Prepare PGO profiles
       id: pgo
       shell: pwsh
@@ -150,20 +152,26 @@ jobs:
         $mode = '${{ inputs.pgo }}'
         if (-not $mode) { $mode = 'optimize' }
         if ('${{ inputs.tracy }}' -eq 'true') { $mode = 'off' }
+        if ($mode -eq 'optimize' -and -not (Test-Path src\pgo\pgd.7z)) {
+          Write-Host 'No PGO profile in src/pgo: normal build'
+          $mode = 'off'
+        }
         if ($mode -eq 'optimize') {
-          $pgds = @(Get-ChildItem src\pgo -Recurse -Filter *.pgd -ErrorAction SilentlyContinue)
-          if ($pgds.Count -eq 0) {
-            Write-Host 'No PGO profiles in src/pgo: normal build'
-            $mode = 'off'
-          } else {
-            $vc = (Get-Command link.exe).Source | Split-Path
-            Copy-Item -Recurse src\pgo pgo_merged
-            foreach ($pgd in Get-ChildItem pgo_merged -Recurse -Filter *.pgd) {
-              $pgcs = @(Get-ChildItem $pgd.DirectoryName -Filter "$($pgd.BaseName)!*.pgc")
-              if ($pgcs.Count -eq 0) { Write-Host "PGO: no counts for $($pgd.Name)"; continue }
-              & "$vc\pgomgr.exe" /merge $pgcs.FullName $pgd.FullName | Out-Host
-              if ($LASTEXITCODE -ne 0) { throw "pgomgr failed for $($pgd.Name)" }
+          $vc = (Get-Command link.exe).Source | Split-Path
+          7z x -y -opgo_merged src\pgo\pgd.7z | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "7z pgd failed" }
+          7z x -y -opgo_counts src\pgo\pgc.7z | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "7z pgc failed" }
+          foreach ($pgd in Get-ChildItem pgo_merged -Recurse -Filter *.pgd) {
+            $pgcs = @(Get-ChildItem pgo_counts -Filter "$($pgd.BaseName)!*.pgc")
+            if ($pgcs.Count -eq 0) {
+              Write-Host "PGO: no counts for $($pgd.Name), built without a profile"
+              Remove-Item $pgd.FullName
+              continue
             }
+            Copy-Item $pgcs.FullName $pgd.DirectoryName
+            & "$vc\pgomgr.exe" /merge $pgd.FullName | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "pgomgr failed for $($pgd.Name)" }
           }
         }
         "mode=$mode" >> $env:GITHUB_OUTPUT
