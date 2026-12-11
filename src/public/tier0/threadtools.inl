@@ -551,6 +551,11 @@ INLINE_ON_PS3 void* CThread::ThreadProc(LPVOID pv)
 	g_pCurThread = pThread;
 #endif
 
+#ifdef TRACY_ENABLE
+	// name the thread in the profiler
+	ThreadSetDebugName( pThread->m_szName );
+#endif
+
 	pThread->m_pStackBase = AlignValue( &pThread, 4096 );
 
 	pInit->pThread->m_result = -1;

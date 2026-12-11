@@ -359,6 +359,9 @@ def options(opt):
 	grp.add_option('--enable-speex', action = 'store_true', dest = 'SPEEX', default = False,
 		help = 'build engine with Speex voice codec [default: %default]')
 
+	grp.add_option('--enable-tracy', action = 'store_true', dest = 'TRACY', default = False,
+		help = 'profiling build: send the engine profiling zones to the Tracy profiler [default: %default]')
+
 	grp.add_option('--sanitize', action = 'store', dest = 'SANITIZE', default = '',
 		help = 'build with sanitizers [default: %default]')
 
@@ -679,6 +682,15 @@ def configure(conf):
 		conf.env.BINDIR = conf.env.PREFIX
 	else:
 		conf.env.LIBDIR = conf.env.BINDIR = conf.env.PREFIX
+
+	if conf.options.TRACY:
+		# The Tracy client is compiled into tier0 (TRACY_EXPORTS there), the other modules import it.
+		# TRACY_ON_DEMAND: nothing is collected until the profiler connects.
+		conf.env.TRACY = True
+		conf.env.append_unique('DEFINES', ['TRACY_ENABLE', 'TRACY_ON_DEMAND'])
+		if conf.env.DEST_OS == 'win32':
+			conf.env.append_unique('DEFINES', ['TRACY_IMPORTS'])
+		conf.env.append_unique('INCLUDES', [os.path.abspath('thirdparty/tracy')])
 
 	if conf.options.CCACHE:
 		conf.env.CC.insert(0, 'ccache')

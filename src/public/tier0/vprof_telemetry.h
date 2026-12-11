@@ -8,7 +8,21 @@
 #ifndef VPROF_TELEMETRY_H
 #define VPROF_TELEMETRY_H
 
+// Profiling build (waf configure --enable-tracy): the engine's profiling zones (tmZone, and the
+// VPROF macros in vprof.h) are sent to the Tracy profiler. In normal builds they compile to nothing.
+#if defined( TRACY_ENABLE ) && !defined( RC_INVOKED )
+#include "tracy/Tracy.hpp"
+
+#define TRACY_ZONE_VAR_CAT_( a, b )		a##b
+#define TRACY_ZONE_VAR_CAT( a, b )		TRACY_ZONE_VAR_CAT_( a, b )
+// A scoped Tracy zone named by a string literal (the zone also records the function, file and line)
+#define TRACY_SOURCE_ZONE( name )		ZoneNamedN( TRACY_ZONE_VAR_CAT( __tracy_zone_, __LINE__ ), name, true )
+
+// The first argument after the flags is a printf format; it's used as the zone name as is.
+#define tmZone( level, flags, fmt, ... )	TRACY_SOURCE_ZONE( fmt )
+#else
 #define tmZone(...)
+#endif
 #define tmTryLockEx(...)
 #define tmSetLockStateEx(...)
 #define tmEndTryLockEx(...)

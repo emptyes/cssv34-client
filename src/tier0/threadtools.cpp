@@ -58,6 +58,10 @@
 
 #include <map>
 
+#ifdef TRACY_ENABLE
+#include "common/TracySystem.hpp"
+#endif
+
 // Must be last header...
 #include "tier0/memdbgon.h"
 
@@ -678,6 +682,11 @@ bool ThreadJoin( ThreadHandle_t hThread, unsigned timeout )
 //-----------------------------------------------------------------------------
 void ThreadSetDebugName( ThreadHandle_t hThread, const char *pszName )
 {
+#ifdef TRACY_ENABLE
+	// Tracy can only name the calling thread
+	if ( pszName && pszName[0] && ( !hThread || hThread == ThreadGetCurrentHandle() ) )
+		tracy::SetThreadName( pszName );
+#endif
 #ifdef WIN32
 	if ( Plat_IsInDebugSession() )
 	{

@@ -216,11 +216,20 @@
 
 #else
 
+#if defined( TRACY_ENABLE )
+// Profiling build: the VProf scopes become Tracy zones (see vprof_telemetry.h)
+#define	VPROF( name )									TRACY_SOURCE_ZONE( name )
+#define	VPROF_ASSERT_ACCOUNTED( name )					TRACY_SOURCE_ZONE( name )
+#define	VPROF_( name, detail, group, bAssertAccounted, budgetFlags )	TRACY_SOURCE_ZONE( name )
+#define VPROF_BUDGET( name, group )						TRACY_SOURCE_ZONE( name )
+#define VPROF_BUDGET_FLAGS( name, group, flags )		TRACY_SOURCE_ZONE( name )
+#else
 #define	VPROF( name )									((void)0)
 #define	VPROF_ASSERT_ACCOUNTED( name )					((void)0)
 #define	VPROF_( name, detail, group, bAssertAccounted, budgetFlags )	((void)0)
 #define VPROF_BUDGET( name, group )						((void)0)
 #define VPROF_BUDGET_FLAGS( name, group, flags )		((void)0)
+#endif
 
 #define VPROF_SCOPE_BEGIN( tag )	do {
 #define VPROF_SCOPE_END()			} while (0)

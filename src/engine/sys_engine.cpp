@@ -486,6 +486,11 @@ void CEngine::Frame( void )
 	// Remember old time
 	m_flPreviousTime = m_flCurrentTime;
 
+#ifdef TRACY_ENABLE
+	// end of an engine frame for the Tracy profiler (the frame limiter's sleep is part of the frame)
+	FrameMark;
+#endif
+
 #if defined( VPROF_ENABLED ) && defined( _X360 )
 	UpdateVXConsoleProfile();
 #endif

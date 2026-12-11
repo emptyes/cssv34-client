@@ -80,6 +80,11 @@ def build(bld):
 
 	defines = []
 
+	if bld.env.TRACY:
+		# the Tracy profiler client lives in tier0 and is exported to the other modules
+		source += ['../thirdparty/tracy/TracyClient.cpp']
+		defines += ['TRACY_EXPORTS']
+
 	if bld.env.DEST_OS == 'win32':
 		libs = ['ADVAPI32', 'WS2_32']
 	else:

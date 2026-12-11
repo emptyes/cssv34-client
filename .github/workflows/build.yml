@@ -4,6 +4,11 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      tracy:
+        description: 'Profiling build (Tracy profiler; never released)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -104,7 +109,9 @@ jobs:
       shell: pwsh
       run: |
         cd src
-        python waf configure -T release --enable-lto --enable-speex --enable-opus --build-games=cstrike --prefix=../win64_build
+        $extra = @()
+        if ('${{ inputs.tracy }}' -eq 'true') { $extra += '--enable-tracy' }
+        python waf configure -T release --enable-lto --enable-speex --enable-opus --build-games=cstrike --prefix=../win64_build @extra
         if ($LASTEXITCODE -ne 0) { throw "waf configure failed" }
         python waf install
         if ($LASTEXITCODE -ne 0) { throw "waf install failed" }
@@ -149,7 +156,7 @@ jobs:
     - name: Upload build
       uses: actions/upload-artifact@v4
       with:
-        name: cssv34_win64_${{ github.sha }}
+        name: cssv34_win64_${{ inputs.tracy && 'tracy_' || '' }}${{ github.sha }}
         path: |
           src/cssv34_win64_optimized.zip
           src/cssv34_win64_pdb.7z
@@ -159,7 +166,7 @@ jobs:
     # The release description lists the commit subjects since the previous release. Without a
     # description GitHub shows the full message of the tagged commit, including its trailers.
     - name: Release notes
-      if: github.ref == 'refs/heads/master'
+      if: github.ref == 'refs/heads/master' && !inputs.tracy
       shell: pwsh
       env:
         GH_TOKEN: ${{ github.token }}
@@ -178,7 +185,7 @@ jobs:
         $global:LASTEXITCODE = 0
 
     - name: Publish release
-      if: github.ref == 'refs/heads/master'
+      if: github.ref == 'refs/heads/master' && !inputs.tracy
       uses: softprops/action-gh-release@v2
       with:
         tag_name: build-${{ github.run_number }}
