@@ -76,6 +76,7 @@ void CLabeledCommandComboBox::SetInitialItem(int index)
 
 void CLabeledCommandComboBox::OnTextChanged( char const *text )
 {
+	int iPrevSelection = m_iCurrentSelection;
 	int i;
 	for ( i = 0; i < m_Items.Size(); i++ )
 	{
@@ -88,7 +89,9 @@ void CLabeledCommandComboBox::OnTextChanged( char const *text )
 		}
 	}
 
-	if (HasBeenModified())
+	// Also report a change back to the starting item, so pages that react to
+	// the selection (enable/disable dependent controls) see every change.
+	if ( HasBeenModified() || m_iCurrentSelection != iPrevSelection )
 	{
 		PostActionSignal(new KeyValues("ControlModified"));
 	}
