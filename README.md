@@ -54,6 +54,17 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   - `-rmlui` enables the experimental RmlUi interface (uisystem). Without it the UI is VGUI, as in v34.
   - `-gameuiproportionality` scales the menus with the screen resolution (useful on large screens).
     By default the main menu uses a fixed size font, as in v34.
+  - `-flipex` (experimental; "Low latency window (flip)" in css_launcher) presents with the Direct3D 9Ex
+    flip model in windowed and borderless modes. A borderless window then has the latency of exclusive
+    fullscreen and alt+tab stays instant. Not used with antialiasing (`mat_antialias`): the flip model
+    can't present a multisampled back buffer. If the driver refuses it, the game falls back to the classic
+    swap chain and says so in the console.
+  - `-dxvk` ("Vulkan renderer (DXVK)" in css_launcher) renders through [DXVK](https://github.com/doitsujin/dxvk)
+    (Direct3D 9 implemented on Vulkan), shipped in `bin/dxvk`. Without the option the system Direct3D 9 is used.
+    Whether it is faster depends on the GPU and driver: compare both with `timedemo`.
+- **Benchmarking.** `timedemo <demo>` prints, besides the average FPS, the 1% and 0.1% low FPS
+  (average FPS of the slowest 1% / 0.1% of frames), the 99th percentile and the longest frame time.
+  The same values are appended to `SourceBench.csv` (delete an old file so its header gets the new columns).
 - **Crosshair.** Besides the classic settings there are `cl_crosshairgap`, `cl_crosshair_drawoutline`,
   `cl_crosshair_outlinethickness`, `cl_crosshair_t` (T-style) and `cl_crosshair_dotsize`; they are also in Options > Extra.
   All of them are client-side only.

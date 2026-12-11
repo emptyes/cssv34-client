@@ -49,6 +49,8 @@ enum
 	IDC_HIGHPRIORITY,
 	IDC_CLOSEONLAUNCH,
 	IDC_RMLUI,
+	IDC_FLIPEX,
+	IDC_DXVK,
 	IDC_CONNECT,
 	IDC_EXTRAARGS,
 	IDC_CMDLINE,
@@ -83,6 +85,8 @@ struct LauncherSettings_t
 	bool	bHighPriority;
 	bool	bCloseOnLaunch;
 	bool	bRmlUi;
+	bool	bFlipEx;				// -flipex: flip model presentation in windowed modes
+	bool	bDXVK;					// -dxvk: Direct3D 9 on Vulkan from bin\dxvk
 	char	szConnect[128];
 	char	szExtraArgs[512];
 	char	szGameExe[MAX_PATH];
@@ -122,7 +126,9 @@ static const CheckBoxDesc_t s_CheckBoxes[] =
 	{ IDC_CONSOLE,			"Developer console",					MARGIN + 212,	166,	200 },
 	{ IDC_HIGHPRIORITY,		"High process priority",				MARGIN,			188,	200 },
 	{ IDC_CLOSEONLAUNCH,	"Close launcher after start",			MARGIN + 212,	188,	200 },
-	{ IDC_RMLUI,			"Enable RmlUi (experimental)",			MARGIN,			210,	300 },
+	{ IDC_RMLUI,			"Enable RmlUi (experimental)",			MARGIN,			210,	200 },
+	{ IDC_FLIPEX,			"Low latency window (flip)",			MARGIN + 212,	210,	200 },
+	{ IDC_DXVK,				"Vulkan renderer (DXVK)",				MARGIN,			232,	200 },
 };
 
 //-----------------------------------------------------------------------------
@@ -245,6 +251,8 @@ static void LoadSettings()
 	s.bHighPriority = ReadIniInt( "HighPriority", 0 ) != 0;
 	s.bCloseOnLaunch = ReadIniInt( "CloseOnLaunch", 1 ) != 0;
 	s.bRmlUi = ReadIniInt( "RmlUi", 0 ) != 0;
+	s.bFlipEx = ReadIniInt( "FlipEx", 0 ) != 0;
+	s.bDXVK = ReadIniInt( "DXVK", 0 ) != 0;
 
 	ReadIniString( "Connect", "", s.szConnect, sizeof( s.szConnect ) );
 	ReadIniString( "ExtraArgs", "", s.szExtraArgs, sizeof( s.szExtraArgs ) );
@@ -267,6 +275,8 @@ static void SaveSettings()
 	WriteIniInt( "HighPriority", s.bHighPriority ? 1 : 0 );
 	WriteIniInt( "CloseOnLaunch", s.bCloseOnLaunch ? 1 : 0 );
 	WriteIniInt( "RmlUi", s.bRmlUi ? 1 : 0 );
+	WriteIniInt( "FlipEx", s.bFlipEx ? 1 : 0 );
+	WriteIniInt( "DXVK", s.bDXVK ? 1 : 0 );
 	WriteIniString( "Connect", s.szConnect );
 	WriteIniString( "ExtraArgs", s.szExtraArgs );
 
@@ -350,6 +360,13 @@ static void BuildGameArgs( char *pOut, int nOutSize )
 
 	if ( s.bRmlUi )
 		SafeStrCat( pOut, " -rmlui", nOutSize );
+
+	// only matters for a window: exclusive fullscreen already flips
+	if ( s.bFlipEx && s.nWindowMode != WINDOWMODE_FULLSCREEN )
+		SafeStrCat( pOut, " -flipex", nOutSize );
+
+	if ( s.bDXVK )
+		SafeStrCat( pOut, " -dxvk", nOutSize );
 
 	if ( s.szExtraArgs[0] )
 	{
@@ -529,6 +546,8 @@ static void ReadControls()
 	s.bHighPriority = IsChecked( IDC_HIGHPRIORITY );
 	s.bCloseOnLaunch = IsChecked( IDC_CLOSEONLAUNCH );
 	s.bRmlUi = IsChecked( IDC_RMLUI );
+	s.bFlipEx = IsChecked( IDC_FLIPEX );
+	s.bDXVK = IsChecked( IDC_DXVK );
 
 	GetDlgItemTextA( s_hWnd, IDC_CONNECT, s.szConnect, sizeof( s.szConnect ) );
 	TrimString( s.szConnect );
@@ -563,6 +582,8 @@ static void WriteControls()
 	SetChecked( IDC_HIGHPRIORITY, s.bHighPriority );
 	SetChecked( IDC_CLOSEONLAUNCH, s.bCloseOnLaunch );
 	SetChecked( IDC_RMLUI, s.bRmlUi );
+	SetChecked( IDC_FLIPEX, s.bFlipEx );
+	SetChecked( IDC_DXVK, s.bDXVK );
 
 	SetDlgItemTextA( s_hWnd, IDC_CONNECT, s.szConnect );
 	SetDlgItemTextA( s_hWnd, IDC_EXTRAARGS, s.szExtraArgs );
@@ -955,6 +976,8 @@ static LRESULT CALLBACK LauncherWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LP
 			case IDC_HIGHPRIORITY:
 			case IDC_CLOSEONLAUNCH:
 			case IDC_RMLUI:
+			case IDC_FLIPEX:
+			case IDC_DXVK:
 				if ( nCode == BN_CLICKED || nCode == BN_DOUBLECLICKED )
 				{
 					SetChecked( nID, !IsChecked( nID ) );
