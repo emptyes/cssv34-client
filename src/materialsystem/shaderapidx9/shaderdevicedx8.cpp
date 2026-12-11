@@ -105,6 +105,8 @@ static ConVar mat_supports_d3d9ex( "mat_supports_d3d9ex", "0", FCVAR_HIDDEN );
 
 // Set when the flip model didn't work on this system; the rest of the session uses the classic swap chain
 static bool s_bFlipExFailed = false;
+// -flipex was given but the game started in exclusive fullscreen
+static bool s_bFlipExStartedFullscreen = false;
 
 static bool WantFlipEx()
 {
@@ -2262,6 +2264,15 @@ IDirect3DDevice9* CShaderDeviceDx8::InvokeCreateDevice( void* hWnd, int nAdapter
 
 	HRESULT hr;
 #ifdef SHADERDEVICE_FLIPEX_SUPPORT
+	if ( WantFlipEx() && !m_PresentParameters.Windowed )
+	{
+		// Exclusive fullscreen already flips. Starting it from CreateDeviceEx gained nothing and the
+		// driver's overlay statistics stopped updating, so the flip model is only set up when the game
+		// starts in a window (it stays off for this session after a switch from fullscreen).
+		s_bFlipExFailed = true;
+		s_bFlipExStartedFullscreen = true;
+	}
+
 	if ( WantFlipEx() )
 	{
 		// D3DSWAPEFFECT_FLIPEX needs a device created by CreateDeviceEx. The device is created
@@ -2270,23 +2281,9 @@ IDirect3DDevice9* CShaderDeviceDx8::InvokeCreateDevice( void* hWnd, int nAdapter
 		IDirect3D9Ex *pD3D9Ex = NULL;
 		if ( SUCCEEDED( D3D()->QueryInterface( __uuidof( IDirect3D9Ex ), (void**)&pD3D9Ex ) ) && pD3D9Ex )
 		{
-			D3DDISPLAYMODEEX fullscreenMode;
-			D3DDISPLAYMODEEX *pFullscreenMode = NULL;
-			if ( !m_PresentParameters.Windowed )
-			{
-				memset( &fullscreenMode, 0, sizeof( fullscreenMode ) );
-				fullscreenMode.Size = sizeof( fullscreenMode );
-				fullscreenMode.Width = m_PresentParameters.BackBufferWidth;
-				fullscreenMode.Height = m_PresentParameters.BackBufferHeight;
-				fullscreenMode.RefreshRate = m_PresentParameters.FullScreen_RefreshRateInHz;
-				fullscreenMode.Format = m_PresentParameters.BackBufferFormat;
-				fullscreenMode.ScanLineOrdering = D3DSCANLINEORDERING_PROGRESSIVE;
-				pFullscreenMode = &fullscreenMode;
-			}
-
 			IDirect3DDevice9Ex *pD3DDeviceEx = NULL;
 			hr = pD3D9Ex->CreateDeviceEx( nAdapter, devType, (HWND)hWnd, deviceCreationFlags,
-				&m_PresentParameters, pFullscreenMode, &pD3DDeviceEx );
+				&m_PresentParameters, NULL, &pD3DDeviceEx );
 			pD3D9Ex->Release();
 
 			if ( SUCCEEDED( hr ) && pD3DDeviceEx )
@@ -3486,6 +3483,8 @@ void CShaderDeviceDx8::PrintPresentInfo() const
 		Msg( "Flip model: on\n" );
 	else if ( !g_ShaderDeviceUsingD3D9Ex )
 		Msg( "Flip model: off, Direct3D 9Ex is not available\n" );
+	else if ( s_bFlipExStartedFullscreen )
+		Msg( "Flip model: off, the game started in exclusive fullscreen (it already flips there); start it in a borderless window\n" );
 	else if ( s_bFlipExFailed )
 		Msg( "Flip model: off, the driver refused it (see the console at startup)\n" );
 	else if ( !m_PresentParameters.Windowed )
