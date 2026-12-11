@@ -1424,6 +1424,8 @@ netpacket_t *CDemoPlayer::ReadPacket( void )
 		m_nTimeDemoStartFrame = host_framecount;
 		m_flTimeDemoStartTime = Sys_FloatTime();
 		m_flTotalFPSVariability = 0.0f;
+		m_flTimeDemoLastFrameTime = m_flTimeDemoStartTime;
+		m_TimeDemoFrameTimes.RemoveAll();
 
 		if ( m_bTimeDemo )
 		{
@@ -1712,6 +1714,8 @@ CDemoPlayer::CDemoPlayer()
 	m_nTimeDemoStartFrame = -1;	
 	m_flTimeDemoStartTime = 0.0f;	
 	m_flTotalFPSVariability = 0.0f;
+	m_flTimeDemoLastFrameTime = -1.0;
+	m_TimeDemoFrameTimes.RemoveAll();
 	m_nTimeDemoCurrentFrame = -1; 
 	m_bPlayingBack = false;
 	m_bLoading = false;
@@ -1830,6 +1834,64 @@ bool CDemoPlayer::StartPlayback( const char *filename, bool bAsTimeDemo )
 void CDemoPlayer::MarkFrame( float flFPSVariability )
 {
 	m_flTotalFPSVariability += flFPSVariability;
+
+	// Wall clock time of every frame of a timedemo, for the frame time percentiles
+	// (an average FPS hides stutter). Frames before the timing starts are not counted.
+	if ( m_bTimeDemo && m_nTimeDemoStartFrame >= 0 && m_flTimeDemoLastFrameTime >= 0.0 )
+	{
+		double flNow = Sys_FloatTime();
+		// About 4 hours at 1000 fps; stop recording rather than growing without bound
+		if ( m_TimeDemoFrameTimes.Count() < 16 * 1024 * 1024 )
+			m_TimeDemoFrameTimes.AddToTail( (float)( flNow - m_flTimeDemoLastFrameTime ) );
+		m_flTimeDemoLastFrameTime = flNow;
+	}
+}
+
+//-----------------------------------------------------------------------------
+// Frame time statistics of a timedemo. "1% low" is the average FPS of the slowest 1% of
+// the frames (the definition used by CapFrameX/PresentMon based tools).
+//-----------------------------------------------------------------------------
+struct TimeDemoFrameStats_t
+{
+	int		m_nFrames;
+	float	m_flLow1FPS;		// average FPS of the slowest 1% of frames
+	float	m_flLow01FPS;		// average FPS of the slowest 0.1% of frames
+	float	m_flP99MS;			// 99th percentile frame time, ms
+	float	m_flMaxMS;			// longest frame, ms
+};
+
+static int __cdecl CompareFrameTimesDescending( const float *a, const float *b )
+{
+	return ( *a < *b ) ? 1 : ( ( *a > *b ) ? -1 : 0 );
+}
+
+static bool ComputeTimeDemoFrameStats( const CUtlVector< float > &frameTimes, TimeDemoFrameStats_t &stats )
+{
+	memset( &stats, 0, sizeof( stats ) );
+	int nCount = frameTimes.Count();
+	if ( nCount < 2 )
+		return false;
+
+	CUtlVector< float > sorted;
+	sorted.CopyArray( frameTimes.Base(), nCount );
+	sorted.Sort( CompareFrameTimesDescending );
+
+	// Average FPS of the slowest fraction of the frames (at least one frame)
+	auto LowFPS = [&]( double flFraction ) -> float
+	{
+		int n = Max( 1, (int)( nCount * flFraction ) );
+		double flTotal = 0.0;
+		for ( int i = 0; i < n; i++ )
+			flTotal += sorted[i];
+		return flTotal > 0.0 ? (float)( n / flTotal ) : 0.0f;
+	};
+
+	stats.m_nFrames = nCount;
+	stats.m_flLow1FPS = LowFPS( 0.01 );
+	stats.m_flLow01FPS = LowFPS( 0.001 );
+	stats.m_flP99MS = sorted[ Min( nCount - 1, (int)( nCount * 0.01 ) ) ] * 1000.0f;
+	stats.m_flMaxMS = sorted[0] * 1000.0f;
+	return true;
 }
 
 void CDemoPlayer::WriteTimeDemoResults( void )
@@ -1844,6 +1906,14 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 	}
 	float flVariability = (m_flTotalFPSVariability / (float)frames);
 	ConMsg ("%i frames %5.3f seconds %5.2f fps (%5.2f ms/f) %5.3f fps variability\n", frames, time, frames/time, 1000*time/frames, flVariability );
+
+	TimeDemoFrameStats_t frameStats;
+	bool bHaveFrameStats = ComputeTimeDemoFrameStats( m_TimeDemoFrameTimes, frameStats );
+	if ( bHaveFrameStats )
+	{
+		ConMsg( "1%% low %5.2f fps, 0.1%% low %5.2f fps, 99th percentile %5.2f ms/f, max %5.2f ms/f\n",
+			frameStats.m_flLow1FPS, frameStats.m_flLow01FPS, frameStats.m_flP99MS, frameStats.m_flMaxMS );
+	}
 	bool bFileExists = g_pFileSystem->FileExists( "SourceBench.csv" );
 	FileHandle_t fileHandle = g_pFileSystem->Open( "SourceBench.csv", "a+" );
 	int width, height;
@@ -1880,6 +1950,10 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 		g_pFileSystem->FPrintf( fileHandle, "r_dopixelvisibility," );
 		g_pFileSystem->FPrintf( fileHandle, "nulldevice," );
 		g_pFileSystem->FPrintf( fileHandle, "timedemo_comment," );
+		g_pFileSystem->FPrintf( fileHandle, "1%% low fps," );
+		g_pFileSystem->FPrintf( fileHandle, "0.1%% low fps," );
+		g_pFileSystem->FPrintf( fileHandle, "p99 frametime ms," );
+		g_pFileSystem->FPrintf( fileHandle, "max frametime ms," );
 		g_pFileSystem->FPrintf( fileHandle, "\n" );
 	}
 
@@ -1925,6 +1999,10 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 	int itimedemo_comment = CommandLine()->FindParm( "-timedemo_comment" );
 	const char *timedemo_comment = itimedemo_comment ? CommandLine()->GetParm( itimedemo_comment + 1 ) : "";
 	g_pFileSystem->FPrintf( fileHandle, "%s,", timedemo_comment );
+	g_pFileSystem->FPrintf( fileHandle, "%5.1f,", frameStats.m_flLow1FPS );
+	g_pFileSystem->FPrintf( fileHandle, "%5.1f,", frameStats.m_flLow01FPS );
+	g_pFileSystem->FPrintf( fileHandle, "%5.2f,", frameStats.m_flP99MS );
+	g_pFileSystem->FPrintf( fileHandle, "%5.2f,", frameStats.m_flMaxMS );
 	g_pFileSystem->FPrintf( fileHandle, "\n" );
 	g_pFileSystem->Close( fileHandle );
 }

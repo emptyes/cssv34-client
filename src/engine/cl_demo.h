@@ -116,6 +116,8 @@ public:
 	int				m_nTimeDemoStartFrame;	// host_tickcount at start
 	double			m_flTimeDemoStartTime;	// Sys_FloatTime() at second frame of timedemo
 	float			m_flTotalFPSVariability; // Frame rate variability
+	double			m_flTimeDemoLastFrameTime; // Sys_FloatTime() of the previous timed frame, <0 before the first one
+	CUtlVector< float >	m_TimeDemoFrameTimes; // wall clock time of each timed frame, seconds
 	int				m_nTimeDemoCurrentFrame; // last frame we read a packet
 	
 	// benchframe stuff
