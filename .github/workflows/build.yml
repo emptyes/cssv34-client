@@ -12,7 +12,7 @@ on:
       pgo:
         description: 'PGO: optimize with src/pgo if it has profiles, instrument (build for recording a profile; never released) or off'
         type: choice
-        options: [optimize, instrument, off]
+        options: [optimize, instrument, 'off']
         default: optimize
 
 permissions:
