@@ -147,7 +147,6 @@
 #endif
 
 #include "hudmanager/uihudmgr.h"
-#include "touch.h"
 
 extern vgui::IInputInternal *g_InputInternal;
 
@@ -1042,7 +1041,6 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 	g_pClientMode->InitViewport();
 
 	gHUD.Init();
-	gTouch.Init();
 
 	g_pClientMode->Init();
 
@@ -1388,7 +1386,6 @@ void CHLClient::Shutdown( void )
 	
 	gHUD.Shutdown();
 	VGui_Shutdown();
-	gTouch.Shutdown();
 
 	ParticleMgr()->Term();
 	
@@ -1822,7 +1819,6 @@ void CHLClient::LevelInitPreEntity( char const* pMapName )
 	g_RagdollLVManager.SetLowViolence( pMapName );
 
 	gHUD.LevelInit();
-	gTouch.LevelInit();
 
 #if defined( REPLAY_ENABLED )
 	// Initialize replay ragdoll recorder
@@ -2833,22 +2829,9 @@ CSteamID GetSteamIDForPlayerIndex( int iPlayerIndex )
 #endif
 
  
+// touch controls are not part of this client; the engine still forwards touch events
 void CHLClient::IN_TouchEvent( int type, int fingerId, int x, int y )
 {
-	if( enginevgui->IsGameUIVisible() )
-		return;
-
-	touch_event_t ev;
-
-	ev.type = type;
-	ev.fingerid = fingerId;
-	memcpy( &ev.x, &x, sizeof(ev.x) );
-	memcpy( &ev.y, &y, sizeof(ev.y) );
-
-	if( type == IE_FingerMotion )
-		inputsystem->GetTouchAccumulators( fingerId, ev.dx, ev.dy );
-
-	gTouch.ProcessEvent( &ev );
 }
 
 // ===================== reserved for RmlUi =====================

@@ -311,9 +311,6 @@ static bool Sys_GetExecutableName( char *out, int len )
 
 bool FileSystem_GetExecutableDir(char* exedir, int exeDirLen)
 {
-#ifdef ANDROID
-	Q_snprintf(exedir, exeDirLen, "%s", getenv("APP_LIB_PATH"));
-#else
 	exedir[0] = 0;
 
 	if (s_bUseVProjectBinDir)
@@ -360,17 +357,12 @@ bool FileSystem_GetExecutableDir(char* exedir, int exeDirLen)
 		Q_strncat(exedir, libDir, exeDirLen, COPY_ALL_CHARACTERS);
 		Q_FixSlashes(exedir);
 	}
-#endif
 
 	return true;
 }
 
 static bool FileSystem_GetBaseDir( char *baseDir, int baseDirLen )
 {
-#ifdef ANDROID
-	strncpy(baseDir, getenv("VALVE_GAME_PATH"), baseDirLen);
-	return true;
-#else
 	if ( FileSystem_GetExecutableDir( baseDir, baseDirLen ) )
 	{
 		Q_StripFilename( baseDir );
@@ -378,7 +370,6 @@ static bool FileSystem_GetBaseDir( char *baseDir, int baseDirLen )
 	}
 
 	return false;
-#endif
 }
 
 void LaunchVConfig()
@@ -1152,11 +1143,7 @@ FSReturnCode_t FileSystem_GetFileSystemDLLName( char *pFileSystemDLL, int nMaxLe
 		return SetupFileSystemError( false, FS_INVALID_PARAMETERS, "FileSystem_GetExecutableDir failed." );
 
 	// Assume we'll use local files
-#ifdef ANDROID
-	Q_snprintf( pFileSystemDLL, nMaxLen, "%s%clibfilesystem_stdio" DLL_EXT_STRING, executablePath, CORRECT_PATH_SEPARATOR );
-#else
 	Q_snprintf(pFileSystemDLL, nMaxLen, "%s%cfilesystem_stdio" DLL_EXT_STRING, executablePath, CORRECT_PATH_SEPARATOR);
-#endif
 
 	#if !defined( _X360 )
 		// Use filsystem_steam if it exists?
@@ -1170,11 +1157,7 @@ FSReturnCode_t FileSystem_GetFileSystemDLLName( char *pFileSystemDLL, int nMaxLe
 				_access( pFileSystemDLL, 0 ) != 0
 			#endif
 		) {
-#ifdef ANDROID
-			Q_snprintf( pFileSystemDLL, nMaxLen, "%s%clibfilesystem_stdio" DLL_EXT_STRING, executablePath, CORRECT_PATH_SEPARATOR );
-#else
 			Q_snprintf(pFileSystemDLL, nMaxLen, "%s%cfilesystem_stdio" DLL_EXT_STRING, executablePath, CORRECT_PATH_SEPARATOR);
-#endif
 		}
 	#endif
 

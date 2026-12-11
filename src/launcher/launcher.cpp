@@ -83,10 +83,6 @@ int MessageBox( HWND hWnd, const char *message, const char *header, unsigned uTy
 #define RELAUNCH_FILE "/tmp/hl2_relaunch"
 #endif
 
-#if defined ( ANDROID )
-#include <android/log.h>
-#include "jni.h"
-#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -254,11 +250,7 @@ bool GetExecutableName( char *out, int outSize )
 //-----------------------------------------------------------------------------
 char *GetBaseDirectory( void )
 {
-#ifdef ANDROID
-	return getenv("VALVE_GAME_PATH");
-#else
 	return g_szBasedir;
-#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -952,9 +944,7 @@ bool GrabSourceMutex()
 	CRC32_ProcessBuffer( &gameCRC, (void *)pchGameParam, Q_strlen( pchGameParam ) );
 	CRC32_Final( &gameCRC );
 
-#ifdef ANDROID
-	return true;
-#elif defined (LINUX) || defined(PLATFORM_BSD)
+#if defined (LINUX) || defined(PLATFORM_BSD)
 	/*
 	 * Linux
  	 */
@@ -1233,9 +1223,6 @@ DLL_EXPORT int LauncherMain( int argc, char **argv )
 	Msg("SDL version: %d.%d.%d rev: %s\n", (int)ver.major, (int)ver.minor, (int)ver.patch, SDL_GetRevision());
 #endif
 
-#if (defined LINUX || defined PLATFORM_BSD) && defined USE_SDL && defined TOGLES && !defined ANDROID
-	SDL_SetHint(SDL_HINT_VIDEO_X11_FORCE_EGL, "1");
-#endif
 
 #ifdef WIN32
 	SetAppInstance( hInstance );

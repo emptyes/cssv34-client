@@ -22,7 +22,6 @@
 #include "KeyValues.h"
 #include "OptionsSubKeyboard.h"
 #include "OptionsSubMouse.h"
-#include "OptionsSubTouch.h"
 #include "OptionsSubExtra.h"
 #include "OptionsSubAudio.h"
 #include "OptionsSubVideo.h"
@@ -91,9 +90,6 @@ COptionsDialog::COptionsDialog(vgui::Panel *parent) : PropertyDialog(parent, "Op
 	AddPage(new COptionsSubKeyboard(this), "#GameUI_Keyboard");
 	AddPage(new COptionsSubMouse(this), "#GameUI_Mouse");
 
-#ifdef ANDROID
-	AddPage(new COptionsSubTouch(this), "Touch");
-#endif
 
 	m_pOptionsSubAudio = new COptionsSubAudio(this);
 	AddPage(m_pOptionsSubAudio, "#GameUI_Audio");

@@ -1071,9 +1071,6 @@ bool CShaderDeviceMgrDx8::ComputeCapsFromD3D( HardwareCaps_t *pCaps, int nAdapte
 	}
 
 
-#ifdef TOGLES
-	bSupportsInteger16Textures = caps.SupportInt16Format;
-#endif
 
 	// Do we have everything necessary to run with integer HDR?  Note that
 	// even if we don't support integer 16-bit/component textures, we

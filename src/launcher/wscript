@@ -24,15 +24,8 @@ def build(bld):
 		'../public/tier0/memoverride.cpp'
 	]
 
-	if bld.env.DEST_OS == 'android':
-		source += [
-			'android/main.cpp',
-			'android/crashhandler.cpp'
-		]
-
 	includes = [
 		'.',
-		'android/libunwind',
 		'../public',
 		'../public/tier0',
 		'../public/tier1',

@@ -466,8 +466,6 @@ $Project
 		$File	"$SRCDIR\public\haptics\haptic_msgs.cpp"	[!$X360]
 		$File	"$SRCDIR\public\haptics\haptic_utils.cpp"	[$WIN32&&!$X360]
 
-		$File	"$SRCDIR\game\client\touch.cpp"
-
 		$Folder	"Sixense"
 		{
 			$File	"sixense\in_sixense.cpp"

@@ -300,16 +300,6 @@ void CGame::AppActivate( bool fActive )
 			ClearIOStates();
 			UpdateMaterialSystemConfig();
 
-#ifdef ANDROID
-			ConVarRef mat_queue_mode( "mat_queue_mode" );
-
-			// Hack to reset internal queue buffers
-			int nSavedQueueMode = mat_queue_mode.GetInt();
-			mat_queue_mode.SetValue( 0 );
-			materials->BeginFrame( host_frametime );
-			materials->EndFrame();
-			mat_queue_mode.SetValue( nSavedQueueMode );
-#endif
 		}
 		else
 		{

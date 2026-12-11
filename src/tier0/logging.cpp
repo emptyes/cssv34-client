@@ -16,9 +16,6 @@
 #include <sys/tty.h>
 #endif
 
-#ifdef ANDROID
-#include <android/log.h>
-#endif
 
 #define DBG_SPEW_ALL_WARNINGS_AND_ERRORS_ASSERT false
 
@@ -399,9 +396,6 @@ LoggingResponse_t CLoggingSystem::LogDirect( LoggingChannelID_t channelID, Loggi
 	if ( !IsValidChannelID( channelID ) )
 		return LR_CONTINUE;
 
-#ifdef ANDROID
-	__android_log_print( ANDROID_LOG_INFO, "SRCENG", "%s", pMessage);
-#endif
 
 	LoggingContext_t context;
 	context.m_ChannelID = channelID;

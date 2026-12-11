@@ -4858,9 +4858,7 @@ void Host_FreeToLowMark( bool server )
 //-----------------------------------------------------------------------------
 void Host_Shutdown(void)
 {
-#ifndef ANDROID
 	extern void ShutdownMixerControls();
-#endif
 
 	if ( host_checkheap )
 	{

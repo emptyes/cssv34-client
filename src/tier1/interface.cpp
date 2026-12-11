@@ -247,10 +247,8 @@ HMODULE Sys_LoadLibrary( const char *pLibraryName, Sys_Flags flags )
 #elif POSIX
 	int dlopen_mode = RTLD_NOW;
 
-#ifndef ANDROID
 	if ( flags & SYS_NOLOAD )
 		dlopen_mode |= RTLD_NOLOAD;
-#endif
 
 	HMODULE ret = ( HMODULE )dlopen( str, dlopen_mode );
 	if ( !ret && !( flags & SYS_NOLOAD ) )
@@ -269,11 +267,7 @@ static bool s_bRunningWithDebugModules = false;
 
 #ifdef POSIX
 
-#ifdef ANDROID
-#define DEFAULT_LIB_PATH ""
-#else
 #define DEFAULT_LIB_PATH "bin/"
-#endif
 
 bool foundLibraryWithPrefix( char *pModuleAbsolutePath, size_t AbsolutePathSize, const char *pPath, const char *pModuleName )
 {
@@ -352,29 +346,7 @@ CSysModule *Sys_LoadModule( const char *pModuleName, Sys_Flags flags /* = SYS_NO
 		}
 
 		char szAbsoluteModuleName[2048];
-#ifdef ANDROID
-		char *dataPath = getenv("APP_LIB_PATH");
-		char *modLibPath = getenv("APP_MOD_LIB");
-		bool bFound;
-
-		if( modLibPath && *modLibPath ) // first load library from mod launcher
-		{
-			bFound = foundLibraryWithPrefix( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), modLibPath, pModuleName );
-
-			if( bFound )
-				hDLL = Sys_LoadLibrary( szAbsoluteModuleName, flags );
-
-			if( !hDLL && bFound )
-				Error("Can't find mod library %s\n", szAbsoluteModuleName);
-		}
-
-		if( !foundLibraryWithPrefix( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), dataPath, pModuleName ) )
-		{
-			Warning("Can't find module - %s\n", pModuleName);
-			return reinterpret_cast<CSysModule *>(hDLL);
-		}
-
-#elif defined( POSIX )
+#if defined( POSIX )
 		if( !foundLibraryWithPrefix(szAbsoluteModuleName, sizeof(szAbsoluteModuleName), szCwd, pModuleName) )
 		{
 			Warning("Can't find module - %s\n", pModuleName);

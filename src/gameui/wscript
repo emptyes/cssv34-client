@@ -88,7 +88,6 @@ def build(bld):
 		'OptionsSubGame.cpp',
 		'OptionsSubKeyboard.cpp',
 		'OptionsSubMouse.cpp',
-		'OptionsSubTouch.cpp',
 		'OptionsSubExtra.cpp',
 		'OptionsSubMultiplayer.cpp',
 		'OptionsSubPortal.cpp',

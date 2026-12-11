@@ -49,9 +49,7 @@ def build(bld):
 	libs = ['tier0','tier1']
 	linkflags = []
 
-	if bld.env.DEST_OS == 'android':
-		libs += ['ANDROID_SUPPORT']
-	elif bld.env.DEST_OS == 'darwin':
+	if bld.env.DEST_OS == 'darwin':
 		linkflags += ['-framework', 'CoreServices']
 
 	install_path = None if bld.env.BUILD_SDK else bld.env.LIBDIR

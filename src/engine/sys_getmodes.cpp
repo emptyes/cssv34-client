@@ -648,17 +648,6 @@ bool CVideoMode_Common::CreateGameWindow( int nWidth, int nHeight, bool bWindowe
         if ( !SetMode( GetModeWidth(), GetModeHeight(), IsWindowedMode() ) )
             return false;
 
-#if defined( USE_SDL ) && 0
-		static ConVarRef mat_viewportscale( "mat_viewportscale" );
-
-		if ( !bWindowed )
-		{
-			m_nRenderWidth = nWidth;
-			m_nRenderHeight = nHeight;
-
-			mat_viewportscale.SetValue(  ( float )nWidth / ( float )GetModeWidth() );
-		}
-#endif
 
 		COM_TimestampedLog( "SetMode - Finish" );
 
@@ -2277,9 +2266,7 @@ bool CVideoMode_MaterialSystem::Init( )
     int bitsperpixel = 32;
 
     bool bAllowSmallModes = false;
-#ifndef ANDROID
     if ( CommandLine()->FindParm( "-small" ) )
-#endif
     {
         bAllowSmallModes = true;
     }

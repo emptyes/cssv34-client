@@ -23,9 +23,6 @@
 //  THE SOFTWARE.
 //
 
-#ifdef TOGLES
-#include "togles/rendermechanism.h"
-#else
 
 #ifndef RENDERMECHANISM_H
 #define RENDERMECHANISM_H
@@ -75,4 +72,3 @@
 
 #endif // RENDERMECHANISM_H
 
-#endif

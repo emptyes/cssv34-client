@@ -19,9 +19,6 @@
 
 #include "tier1/utllinkedlist.h"
 #include "tier1/convar.h"
-#ifdef TOGLES
-#include <EGL/egl.h>
-#endif
 
 // NOTE: This has to be the last file included! (turned off below, since this is included like a header)
 #include "tier0/memdbgon.h"
@@ -59,23 +56,6 @@ COpenGLEntryPoints *gGL = NULL;
 
 const int kBogusSwapInterval = INT_MAX;
 
-#if defined ANDROID || defined TOGLES
-static void *l_gl4es = NULL;
-static void *l_egl = NULL;
-static void *l_gles = NULL;
-
-typedef void *(*t_glGetProcAddress)( const char * );
-typedef EGLBoolean (*t_eglBindAPI)(EGLenum api);
-typedef EGLBoolean (*t_eglInitialize)(EGLDisplay display, EGLint *major, EGLint *minor);
-typedef EGLDisplay (*t_eglGetDisplay)(NativeDisplayType native_display);
-typedef char const *(*t_eglQueryString)(EGLDisplay display, EGLint name);
-
-t_eglBindAPI _eglBindAPI;
-t_glGetProcAddress _glGetProcAddress;
-t_eglInitialize _eglInitialize;
-t_eglGetDisplay _eglGetDisplay;
-t_eglQueryString _eglQueryString;
-#endif
 
 /*
 From Ryan Gordon:
@@ -192,30 +172,13 @@ void *VoidFnPtrLookup_GlMgr(const char *fn, bool &okay, const bool bRequired, vo
 {
 	void *retval = NULL;
 
-#ifndef TOGLES // TODO(nillerusr): remove this hack
 	if ((!okay) && (!bRequired))  // always look up if required (so we get a complete list of crucial missing symbols).
 		return NULL;
-#endif
 
 	// The SDL path would work on all these platforms, if we were using SDL there, too...
 
 
-#if defined ANDROID || defined TOGLES
-	// SDL does the right thing, so we never need to use tier0 in this case.
-	if( _glGetProcAddress )
-	{
-		retval = _glGetProcAddress(fn);
-
-		if( !retval && l_gles )
-			retval = dlsym( l_gles, fn );
-	}
-	//printf("CDynamicFunctionOpenGL: SDL_GL_GetProcAddress(\"%s\") returned %p\n", fn, retval);
-	if ((retval == NULL) && (fallback != NULL))
-	{
-		//printf("CDynamicFunctionOpenGL: Using fallback %p for \"%s\"\n", fallback, fn);
-		retval = fallback;
-	}
-#elif defined( USE_SDL )
+#if defined( USE_SDL )
 	// SDL does the right thing, so we never need to use tier0 in this case.
 	retval = SDL_GL_GetProcAddress(fn);
 	//printf("CDynamicFunctionOpenGL: SDL_GL_GetProcAddress(\"%s\") returned %p\n", fn, retval);
@@ -232,11 +195,7 @@ void *VoidFnPtrLookup_GlMgr(const char *fn, bool &okay, const bool bRequired, vo
 	//  You always have to check that the extension is supported;
 	//  an implementation MAY return NULL in this case, but it doesn't have to (and doesn't, with the DRI drivers).
 
-#ifdef TOGLES // TODO(nillerusr): remove this hack
-	okay = retval != NULL;
-#else
 	okay = (okay && (retval != NULL));
-#endif
 	if (bRequired && !okay)
 	{
 		// We can't continue execution, because one or more GL function pointers will be NULL.
@@ -524,11 +483,7 @@ InitReturnVal_t CSDLMgr::Init()
 			SDL_GL_SetAttribute( SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG );
 		}
 
-#if defined( TOGLES )
-		if (SDL_GL_LoadLibrary("libGLESv3.so") == -1)
-#else
 		if (SDL_GL_LoadLibrary(NULL) == -1)
-#endif
 			Error( "SDL_GL_LoadLibrary(NULL) failed: %s", SDL_GetError() );
 #endif
 	}
@@ -601,58 +556,6 @@ InitReturnVal_t CSDLMgr::Init()
 	*(attCursor++) = (int) (value);
 
 
-#ifdef TOGLES
-	l_egl = dlopen("libEGL.so", RTLD_LAZY);
-	l_gles = dlopen("libGLESv3.so", RTLD_LAZY);
-
-	if( l_egl )
-	{
-		_glGetProcAddress = (t_glGetProcAddress)dlsym(l_egl, "eglGetProcAddress");
-	}
-
-	SET_GL_ATTR(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-	SET_GL_ATTR(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-	SET_GL_ATTR(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-
-	_eglInitialize = (t_eglInitialize)dlsym(l_egl, "eglInitialize");
-	_eglGetDisplay = (t_eglGetDisplay)dlsym(l_egl, "eglGetDisplay");
-	_eglQueryString = (t_eglQueryString)dlsym(l_egl, "eglQueryString");
-
-	if( _eglInitialize && _eglInitialize && _eglQueryString )
-	{
-		EGLDisplay display = _eglGetDisplay(EGL_DEFAULT_DISPLAY);
-		if( _eglInitialize(display, NULL, NULL) != -1
-			&& strstr(_eglQueryString(display, EGL_EXTENSIONS) ,"EGL_KHR_gl_colorspace") )
-				SET_GL_ATTR(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, 1)
-	}
-#elif ANDROID
-	bool m_bOGL = false;
-
-	l_egl = dlopen("libEGL.so", RTLD_LAZY);
-
-	if( l_egl )
-	{
-		_eglBindAPI = (t_eglBindAPI)dlsym(l_egl, "eglBindAPI");
-
-		if( _eglBindAPI && _eglBindAPI(EGL_OPENGL_API) )
-		{
-			Msg("OpenGL support found!\n");
-			m_bOGL = true;
-		}
-	}
-
-
-	if( m_bOGL )
-	{
-		_glGetProcAddress = (t_glGetProcAddress)dlsym(l_egl, "eglGetProcAddress");
-		SET_GL_ATTR(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-	}
-	else
-	{
-		l_gl4es = dlopen("libgl4es.so", RTLD_LAZY);
-		_glGetProcAddress = (t_glGetProcAddress)dlsym(l_gl4es, "gl4es_glGetProcAddress");
-	}
-#endif
 	SET_GL_ATTR(SDL_GL_RED_SIZE, 8);
 	SET_GL_ATTR(SDL_GL_GREEN_SIZE, 8);
 	SET_GL_ATTR(SDL_GL_BLUE_SIZE, 8);
@@ -710,11 +613,7 @@ void CSDLMgr::Shutdown()
 	SDLAPP_FUNC;
 
 	if (gGL && m_readFBO)
-#ifdef TOGLES
-		gGL->glDeleteFramebuffers(1, &m_readFBO);
-#else
 		gGL->glDeleteFramebuffersEXT(1, &m_readFBO);
-#endif
 	m_readFBO = 0;
 
 	if ( m_Window )
@@ -855,15 +754,6 @@ bool CSDLMgr::CreateHiddenGameWindow( const char *pTitle, int width, int height 
 
 	SDL_GL_MakeCurrent(m_Window, m_GLContext);
 
-#if defined ANDROID && !defined TOGLES
-	if( l_gl4es )
-	{
-		_glGetProcAddress = (t_glGetProcAddress)dlsym(l_gl4es, "gl4es_GetProcAddress" );
-		void (*initialize_gl4es)( );
-		initialize_gl4es = (void(*)())dlsym(l_gl4es, "initialize_gl4es" );
-		initialize_gl4es();
-	}
-#endif
 
 	// !!! FIXME: note for later...we never delete this context anywhere, I think.
 	// !!! FIXME:  when we do get around to that, don't forget to delete/NULL gGL!
@@ -880,9 +770,7 @@ bool CSDLMgr::CreateHiddenGameWindow( const char *pTitle, int width, int height 
 	// If we specified -gl_debug, make sure the extension string is present now.
 	if ( CommandLine()->FindParm( "-gl_debug" ) )
 	{
-#ifndef TOGLES
 		Assert( V_strstr(pszString, "GL_ARB_debug_output") );
-#endif
 	}
 #endif // DBGFLAG_ASSERT
 
@@ -907,11 +795,7 @@ bool CSDLMgr::CreateHiddenGameWindow( const char *pTitle, int width, int height 
 		DebugPrintf("\n");
 	}
 
-#ifdef TOGLES
-	gGL->glGenFramebuffers(1, &m_readFBO);
-#else
 	gGL->glGenFramebuffersEXT(1, &m_readFBO);
-#endif
 
 	gGL->glViewport(0, 0, width, height);    /* Reset The Current Viewport And Perspective Transformation */
 	gGL->glScissor(0, 0, width, height);    /* Reset The Current Viewport And Perspective Transformation */
@@ -1256,17 +1140,6 @@ void CSDLMgr::ShowPixels( CShowPixelsParams *params )
 			// bind a quickie FBO to enclose the source texture
 			GLint	myreadfb = 1000;
 
-#ifdef TOGLES
-			glBindFramebuffer( GL_READ_FRAMEBUFFER, myreadfb);
-			CheckGLError( __LINE__ );
-
-			glBindFramebuffer( GL_DRAW_FRAMEBUFFER, 0);		// to the default FB/backbuffer
-			CheckGLError( __LINE__ );
-
-			// attach source tex to source FB
-			glFramebufferTexture2D( GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, params->m_srcTexName, 0);
-			CheckGLError( __LINE__ );
-#else
 			glBindFramebufferEXT( GL_READ_FRAMEBUFFER_EXT, myreadfb);
 			CheckGLError( __LINE__ );
 
@@ -1276,7 +1149,6 @@ void CSDLMgr::ShowPixels( CShowPixelsParams *params )
 			// attach source tex to source FB
 			glFramebufferTexture2DEXT( GL_READ_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT0_EXT, GL_TEXTURE_2D, params->m_srcTexName, 0);
 			CheckGLError( __LINE__ );
-#endif
 
 			// blit
 
@@ -1311,23 +1183,6 @@ void CSDLMgr::ShowPixels( CShowPixelsParams *params )
 			// go NEAREST if sizes match
 			GLenum filter = ( ((srcxmax-srcxmin)==(dstxmax-dstxmin)) && ((srcymax-srcymin)==(dstymax-dstymin)) ) ? GL_NEAREST : GL_LINEAR;
 
-#ifdef TOGLES
-			glBlitFramebuffer(
-					/* src min and maxes xy xy */ srcxmin, srcymin,				srcxmax,srcymax,
-					/* dst min and maxes xy xy */ dstxmin, dstymax,				dstxmax,dstymin,		// note yflip here
-					GL_COLOR_BUFFER_BIT, filter );
-			CheckGLError( __LINE__ );
-
-			// detach source tex
-			glFramebufferTexture2D( GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
-			CheckGLError( __LINE__ );
-
-			glBindFramebuffer( GL_READ_FRAMEBUFFER, 0);
-			CheckGLError( __LINE__ );
-
-			glBindFramebuffer( GL_DRAW_FRAMEBUFFER, 0);		// to the default FB/backbuffer
-			CheckGLError( __LINE__ );
-#else
 			glBlitFramebufferEXT(
 					/* src min and maxes xy xy */ srcxmin, srcymin,				srcxmax,srcymax,
 					/* dst min and maxes xy xy */ dstxmin, dstymax,				dstxmax,dstymin,		// note yflip here
@@ -1343,7 +1198,6 @@ void CSDLMgr::ShowPixels( CShowPixelsParams *params )
 
 			glBindFramebufferEXT( GL_DRAW_FRAMEBUFFER_EXT, 0);		// to the default FB/backbuffer
 			CheckGLError( __LINE__ );
-#endif
 
 		}
 		else
@@ -1437,19 +1291,6 @@ void CSDLMgr::ShowPixels( CShowPixelsParams *params )
 
 	m_flPrevGLSwapWindowTime = tm.GetDurationInProgress().GetMillisecondsF();
 
-#ifdef ANDROID
-	// ADRENO GPU MOMENT, SKIP 5 FRAMES
-	if( m_bResetVsync )
-	{
-		if( m_nFramesToSkip <= 0 )
-		{
-			SDL_GL_SetSwapInterval(swapInterval);
-			m_bResetVsync = false;
-		}
-		else
-			m_nFramesToSkip--;
-	}
-#endif
 
 	CheckGLError( __LINE__ );
 }
@@ -2021,11 +1862,7 @@ void CSDLMgr::DecWindowRefCount()
 
 		if ( gGL && m_readFBO )
 		{
-#ifdef TOGLES
-			gGL->glDeleteFramebuffers( 1, &m_readFBO );
-#else
 			gGL->glDeleteFramebuffersEXT( 1, &m_readFBO );
-#endif
 		}
 		m_readFBO = 0;
 								

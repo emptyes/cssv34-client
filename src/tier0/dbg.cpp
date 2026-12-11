@@ -35,9 +35,6 @@
 #include "xbox/xbox_console.h"
 #endif
 
-#ifdef ANDROID
-#include <android/log.h>
-#endif
 
 #ifndef STEAM
 #define PvRealloc realloc

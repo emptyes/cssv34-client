@@ -3778,8 +3778,6 @@ bool CBaseFileSystem::IsFileWritable( char const *pFileName, char const *pPathID
 			if( buf.st_mode & _S_IWRITE )
 #elif defined (LINUX) && !defined (ANDROID) 
 			if( buf.st_mode & S_IWRITE )
-#elif ANDROID
-			if( buf.st_mode & S_IWUSR )
 #else
 			if( buf.st_mode & S_IWRITE )
 #endif
@@ -3802,8 +3800,6 @@ bool CBaseFileSystem::IsFileWritable( char const *pFileName, char const *pPathID
 			if ( buf.st_mode & _S_IWRITE )
 #elif defined (LINUX) && !defined (ANDROID) 
 			if ( buf.st_mode & S_IWRITE )
-#elif ANDROID
-			if ( buf.st_mode & S_IWUSR )
 #else
 			if ( buf.st_mode & S_IWRITE )
 #endif
@@ -3822,8 +3818,6 @@ bool CBaseFileSystem::SetFileWritable( char const *pFileName, bool writable, con
 
 #ifdef _WIN32
 	int pmode = writable ? ( _S_IWRITE | _S_IREAD ) : ( _S_IREAD );
-#elif ANDROID
-	int pmode = writable ? ( S_IWUSR | S_IRUSR ) : ( S_IRUSR );
 #else
 	int pmode = writable ? ( S_IWRITE | S_IREAD ) : ( S_IREAD );
 #endif
@@ -5046,7 +5040,6 @@ CSysModule *CBaseFileSystem::LoadModule( const char *pFileName, const char *pPat
 	CUtlSymbol lookup = g_PathIDTable.AddString( pPathID );
 
 	// a pathID has been specified, find the first match in the path list
-#ifndef ANDROID
 	int c = m_SearchPaths.Count();
 	for ( int i = 0; i < c; i++ )
 	{
@@ -5072,7 +5065,6 @@ CSysModule *CBaseFileSystem::LoadModule( const char *pFileName, const char *pPat
 			return pModule;
 #endif
 	}
-#endif
 
 	if( !pModule )
 		pModule = Sys_LoadModule( pFileName );

@@ -18,7 +18,6 @@
 #include "prediction.h"
 #include "bitbuf.h"
 #include "checksum_md5.h"
-#include "touch.h"
 #include "hltvcamera.h"
 #if defined( REPLAY_ENABLED )
 #include "replay/replaycamera.h"
@@ -948,8 +947,6 @@ void CInput::ControllerMove( float frametime, CUserCmd *cmd )
 
 	JoyStickMove( frametime, cmd);
 
-	TouchMove( cmd );
-
 	// NVNT if we have a haptic device..
 	if(haptics && haptics->HasDevice())
 	{
@@ -1210,9 +1207,9 @@ void CInput::CreateMove ( int sequence_number, float input_sample_frametime, boo
 
 	// Using joystick?
 #ifdef SIXENSE
-	if ( in_joystick.GetInt() || g_pSixenseInput->IsEnabled() || touch_enable.GetInt() )
+	if ( in_joystick.GetInt() || g_pSixenseInput->IsEnabled() )
 #else
-	if ( in_joystick.GetInt() || touch_enable.GetInt() )
+	if ( in_joystick.GetInt() )
 #endif
 	{
 		if ( cmd->forwardmove > 0 )
