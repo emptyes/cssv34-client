@@ -49,6 +49,35 @@ jobs:
         python3 waf configure -T release --disable-warns --build-games=cstrike
         python3 waf build -j"$(nproc)"
 
+  # Feeds broken .mdl/.vvd/.vtx files to the model checks (libFuzzer with AddressSanitizer)
+  # for a few minutes: models come from game servers. Doesn't gate the Windows build.
+  fuzz-models:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install clang
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends clang-18 libclang-rt-18-dev
+
+    - name: Fuzz the model checks
+      run: |
+        cd src
+        CXX=clang++-18 devtools/fuzz/run.sh 180 build_fuzz
+
+    - name: Upload crash inputs
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: fuzz-crashes
+        path: |
+          src/build_fuzz/crash-*
+          src/build_fuzz/*.log
+        if-no-files-found: ignore
+
   build-windows-amd64:
     permissions:
       contents: write

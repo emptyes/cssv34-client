@@ -404,3 +404,4 @@ FodyWeavers.xsd
 /src/speex.tgz
 /win64_build
 src/build_tracy/
+src/build_fuzz/

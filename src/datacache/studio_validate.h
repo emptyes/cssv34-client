@@ -30,9 +30,9 @@
 class CStudioHdrValidator
 {
 public:
-	CStudioHdrValidator( const studiohdr_t *pHdr, int nSize ) : m_pHdr( pHdr ), m_pBase( (const byte *)pHdr ), m_nSize( nSize ), m_pszError( NULL ), m_nIndex( 0 ) {}
+	CStudioHdrValidator( const studiohdr_t *pHdr, int nSize ) : m_pHdr( pHdr ), m_pBase( (const byte *)pHdr ), m_nSize( nSize ), m_pszError( NULL ), m_nIndex( 0 ), m_nStreamBudget( StreamBudget( nSize ) ) {}
 	// for a block of an external .ani file: offsets into the block, the model is already checked
-	CStudioHdrValidator( const studiohdr_t *pHdr, const void *pBlock, int nBlockSize ) : m_pHdr( pHdr ), m_pBase( (const byte *)pBlock ), m_nSize( nBlockSize ), m_pszError( NULL ), m_nIndex( 0 ) {}
+	CStudioHdrValidator( const studiohdr_t *pHdr, const void *pBlock, int nBlockSize ) : m_pHdr( pHdr ), m_pBase( (const byte *)pBlock ), m_nSize( nBlockSize ), m_pszError( NULL ), m_nIndex( 0 ), m_nStreamBudget( StreamBudget( nBlockSize ) ) {}
 
 	bool Validate();
 	bool ValidateAnimBlock( int nBlock );
@@ -69,7 +69,22 @@ private:
 	bool ValidateBones();
 	bool ValidateHitboxes();
 	bool ValidateAnims();
-	bool ValidateAnimData( const mstudioanimdesc_t *pDesc, const byte *pData );
+	bool ValidateAnimData( const mstudioanimdesc_t *pDesc, const byte *pData, int nFrames );
+	bool ValidateAnimValues( const mstudioanimvalue_t *pValues, int nFrames );
+	bool ValidateCompressed( const mstudiocompressedikerror_t *pCompressed, int nFrames );
+	bool ValidateIKRule( const mstudioanimdesc_t *pDesc, const mstudioikrule_t *pRule );
+	bool ValidateHierarchy( const mstudioanimdesc_t *pDesc, const byte *pBase );
+	bool ValidateZeroFrames( const mstudioanimdesc_t *pDesc );
+	// Frames decoded from section s (mstudioanimdesc_t::pAnim): frame - s * sectionframes in a
+	// regular section; the last section holds only the last frame of the animation.
+	static int SectionFrames( const mstudioanimdesc_t *pDesc, int s )
+	{
+		int nSections = pDesc->numframes / pDesc->sectionframes + 2;
+		if ( s == nSections - 1 )
+			return 1;
+		int64 nLeft = (int64)pDesc->numframes - (int64)s * pDesc->sectionframes;
+		return (int)MAX( (int64)0, MIN( (int64)pDesc->sectionframes, nLeft ) );
+	}
 	bool ValidateSequences();
 	bool ValidateTextures();
 	bool ValidateBodyParts();
@@ -81,6 +96,12 @@ private:
 	int64 m_nSize;
 	const char *m_pszError;
 	int m_nIndex;
+
+	// Runs of animation value streams left to check. Streams of a real model don't share
+	// data, so they have at most one run per 2 bytes of the file together; a file can point
+	// many streams at the same data to make the check slow.
+	static int64 StreamBudget( int64 nSize ) { return nSize + 65536; }
+	int64 m_nStreamBudget;
 };
 
 bool CStudioHdrValidator::Validate()
@@ -210,7 +231,135 @@ bool CStudioHdrValidator::ValidateHitboxes()
 
 // The animation data of one block: a chain of mstudioanim_t, one per animated bone. The
 // bone number indexes the bone arrays (MAXSTUDIOBONES) that the animation is written to.
-bool CStudioHdrValidator::ValidateAnimData( const mstudioanimdesc_t *pDesc, const byte *pData )
+// An RLE stream of animation values (mstudioanimvalue_t): runs of a header (valid, total)
+// followed by 'valid' values, each run covering 'total' frames. ExtractAnimValue() in
+// bone_setup.cpp (both variants) skips whole runs up to the run of the frame and reads, for
+// frame k of a run, values up to index min(valid, total + 1) of it. This checks every run
+// that frames 0..nFrames-1 can reach, one run at a time (a file can claim billions of
+// frames), and all streams of a model together may walk at most m_nStreamBudget runs.
+bool CStudioHdrValidator::ValidateAnimValues( const mstudioanimvalue_t *pValues, int nFrames )
+{
+	const mstudioanimvalue_t *p = pValues;
+	if ( !Range( p, 0, 1, sizeof( mstudioanimvalue_t ) ) )
+		return false;
+	if ( nFrames <= 0 )
+		return true;
+	// the two value variant returns p[1] for a single constant run
+	if ( p->num.total == 1 && p->num.valid == 1 && !Range( p, 0, 2, sizeof( mstudioanimvalue_t ) ) )
+		return false;
+
+	int64 nBase = 0;	// first frame of the run at p
+	for ( ;; )
+	{
+		if ( --m_nStreamBudget < 0 )
+			return false;
+
+		// values read by the frames of this run. The decoder also reads the first value of
+		// the next run (p[valid + 2]) on the last frame of a run to blend; on the last run
+		// of a stream that is up to 4 bytes past its end, also in standard models, so that
+		// read alone is not required to be inside the file.
+		int64 nLast = MIN( (int64)p->num.valid, (int64)p->num.total + 1 );
+		if ( !Range( p, 0, nLast + 1, sizeof( mstudioanimvalue_t ) ) )
+			return false;
+
+		// the frames past this run are in the next ones
+		nBase += p->num.total;
+		if ( nBase >= nFrames )
+			return true;
+
+		p += p->num.valid + 1;
+		if ( !Range( p, 0, 1, sizeof( mstudioanimvalue_t ) ) )
+			return false;
+		// the decoder stops at a run of 0 frames, for this and all later frames
+		if ( p->num.total == 0 )
+			return true;
+	}
+}
+
+// The 6 streams of a compressed IK error or local hierarchy animation
+// (CalcDecompressedAnimation), for frames 0..nFrames-1.
+bool CStudioHdrValidator::ValidateCompressed( const mstudiocompressedikerror_t *pCompressed, int nFrames )
+{
+	if ( !Range( pCompressed, 0, 1, sizeof( mstudiocompressedikerror_t ) ) )
+		return false;
+	for ( int c = 0; c < 6; c++ )
+	{
+		if ( pCompressed->offset[c] > 0 &&
+			!ValidateAnimValues( (const mstudioanimvalue_t *)( (const byte *)pCompressed + pCompressed->offset[c] ), nFrames ) )
+			return false;
+	}
+	return true;
+}
+
+// One IK rule. Studio_IKRuleWeight picks frame iStart + (numframes - 1) * (cycle - start),
+// at most (numframes - 1) * (end - start) past iStart; Studio_IKAnimationError reads that
+// frame and the next one from the error table or the compressed error streams.
+bool CStudioHdrValidator::ValidateIKRule( const mstudioanimdesc_t *pDesc, const mstudioikrule_t *pRule )
+{
+	const studiohdr_t *h = m_pHdr;
+	if ( (unsigned)pRule->chain >= (unsigned)h->numikchains || pRule->bone < -1 || pRule->bone >= h->numbones )
+		return false;
+	if ( !IsFinite( pRule->start ) || !IsFinite( pRule->peak ) || !IsFinite( pRule->tail ) || !IsFinite( pRule->end ) ||
+		pRule->start < -1.0f || pRule->start > 2.0f || pRule->end < pRule->start || pRule->end > 3.0f ||
+		pRule->iStart < 0 || pRule->iStart > pDesc->numframes || pDesc->numframes > ( 1 << 26 ) )
+		return false;
+	if ( !pRule->ikerrorindex && !pRule->compressedikerrorindex )
+		return true;
+
+	// same float math as Studio_IKRuleWeight; its frame numbers must fit an int
+	float flLast = ( pDesc->numframes - 1 ) * ( pRule->end - pRule->start );
+	if ( !( flLast < (float)( 1 << 28 ) ) )
+		return false;
+	int nLast = flLast > 0.0f ? (int)flLast : 0;
+	if ( pRule->ikerrorindex )
+		return Range( pRule, pRule->ikerrorindex, (int64)nLast + 2, sizeof( mstudioikerror_t ) );
+	return ValidateCompressed( pRule->pCompressedError(), nLast + 2 );
+}
+
+// The local hierarchy table of an animation, at pBase + localhierarchyindex
+// (mstudioanimdesc_t::pHierarchy: the model for block 0, else the .ani block).
+bool CStudioHdrValidator::ValidateHierarchy( const mstudioanimdesc_t *pDesc, const byte *pBase )
+{
+	const studiohdr_t *h = m_pHdr;
+	if ( !pDesc->localhierarchyindex || !pDesc->numlocalhierarchy )
+		return true;
+	if ( pDesc->numlocalhierarchy < 0 || !Range( pBase, pDesc->localhierarchyindex, pDesc->numlocalhierarchy, sizeof( mstudiolocalhierarchy_t ) ) )
+		return false;
+	for ( int i = 0; i < pDesc->numlocalhierarchy; i++ )
+	{
+		const mstudiolocalhierarchy_t *pHier = (const mstudiolocalhierarchy_t *)( pBase + pDesc->localhierarchyindex ) + i;
+		if ( pHier->iBone < 0 || pHier->iBone >= h->numbones || pHier->iNewParent < -1 || pHier->iNewParent >= h->numbones ||
+			pHier->iStart < 0 || pHier->iStart > pDesc->numframes )
+			return false;
+		// CalcLocalHierarchyAnimation reads frame iFrame - iStart of the animation and the next
+		if ( pHier->localanimindex && !ValidateCompressed( pHier->pLocalAnim(), pDesc->numframes - pHier->iStart + 1 ) )
+			return false;
+	}
+	return true;
+}
+
+// Zero frame data (CalcZeroframeData), version 48 and later: per bone with
+// BONE_HAS_SAVEFRAME_POS/ROT, zeroframecount values of Vector48/Quaternion64.
+bool CStudioHdrValidator::ValidateZeroFrames( const mstudioanimdesc_t *pDesc )
+{
+	const studiohdr_t *h = m_pHdr;
+	if ( h->version < 48 || !pDesc->zeroframeindex )
+		return true;
+	if ( pDesc->zeroframecount < 1 || ( pDesc->zeroframecount > 1 && pDesc->zeroframespan < 1 ) )
+		return false;
+	int64 nSize = 0;
+	for ( int j = 0; j < h->numbones; j++ )
+	{
+		int nFlags = h->pBone( j )->flags;
+		if ( nFlags & BONE_HAS_SAVEFRAME_POS )
+			nSize += sizeof( Vector48 );
+		if ( nFlags & BONE_HAS_SAVEFRAME_ROT )
+			nSize += sizeof( Quaternion64 );
+	}
+	return Range( pDesc, pDesc->zeroframeindex, nSize * pDesc->zeroframecount, 1 );
+}
+
+bool CStudioHdrValidator::ValidateAnimData( const mstudioanimdesc_t *pDesc, const byte *pData, int nFrames )
 {
 	const mstudioanim_t *pAnim = (const mstudioanim_t *)pData;
 	for ( int nNodes = 0; pAnim; nNodes++ )
@@ -239,7 +388,7 @@ bool CStudioHdrValidator::ValidateAnimData( const mstudioanimdesc_t *pDesc, cons
 		if ( !Range( pAnim->pData(), 0, nDataSize, 1 ) )
 			return false;
 
-		// the RLE value streams start inside the file (their length depends on the frame)
+		// the RLE value streams, for every frame of the animation or section
 		const mstudioanim_valueptr_t *pPtrs[2] = {
 			( pAnim->flags & STUDIO_ANIM_ANIMROT ) ? pAnim->pRotV() : NULL,
 			( pAnim->flags & STUDIO_ANIM_ANIMPOS ) ? pAnim->pPosV() : NULL };
@@ -249,7 +398,8 @@ bool CStudioHdrValidator::ValidateAnimData( const mstudioanimdesc_t *pDesc, cons
 				continue;
 			for ( int c = 0; c < 3; c++ )
 			{
-				if ( pPtrs[p]->offset[c] > 0 && !Range( pPtrs[p], pPtrs[p]->offset[c], 2, sizeof( mstudioanimvalue_t ) ) )
+				// offset <= 0: no data for this component (pAnimvalue() is NULL)
+				if ( pPtrs[p]->offset[c] > 0 && !ValidateAnimValues( (const mstudioanimvalue_t *)( (const byte *)pPtrs[p] + pPtrs[p]->offset[c] ), nFrames ) )
 					return false;
 			}
 		}
@@ -283,13 +433,16 @@ bool CStudioHdrValidator::ValidateAnims()
 	{
 		const mstudioanimdesc_t *pDesc = h->pLocalAnimdesc( i );
 		if ( !String( pDesc, pDesc->sznameindex ) || pDesc->numframes < 0 ||
-			!Range( pDesc, pDesc->movementindex, pDesc->nummovements, sizeof( mstudiomovement_t ) ) ||
-			!Range( pDesc, pDesc->localhierarchyindex, pDesc->numlocalhierarchy, sizeof( mstudiolocalhierarchy_t ) ) )
+			!Range( pDesc, pDesc->movementindex, pDesc->nummovements, sizeof( mstudiomovement_t ) ) )
 			return Fail( "animation", i );
 
 		// animblock -1 disables the animation (old models); > 0 is in the .ani file
 		if ( pDesc->animblock < -1 || pDesc->animblock >= MAX( h->numanimblocks, 1 ) )
 			return Fail( "animation block", i );
+		if ( pDesc->animblock == 0 && !ValidateHierarchy( pDesc, (const byte *)pDesc ) )
+			return Fail( "animation local hierarchy", i );
+		if ( !ValidateZeroFrames( pDesc ) )
+			return Fail( "animation zero frames", i );
 
 		// IK rules: in the model (ikruleindex, or animblockikruleindex for block 0) or in the .ani
 		// file (as mstudioanimdesc_t::pIKRule finds them)
@@ -309,13 +462,13 @@ bool CStudioHdrValidator::ValidateAnims()
 				if ( pSection->animblock < -1 || pSection->animblock >= MAX( h->numanimblocks, 1 ) )
 					return Fail( "animation section", i );
 				if ( pSection->animblock == 0 && pSection->animindex &&
-					!ValidateAnimData( pDesc, (const byte *)pDesc + pSection->animindex ) )
+					!ValidateAnimData( pDesc, (const byte *)pDesc + pSection->animindex, SectionFrames( pDesc, s ) ) )
 					return Fail( "animation section data", i );
 			}
 		}
 		else if ( pDesc->animblock == 0 && !( pDesc->flags & STUDIO_ALLZEROS ) )
 		{
-			if ( !ValidateAnimData( pDesc, (const byte *)pDesc + pDesc->animindex ) )
+			if ( !ValidateAnimData( pDesc, (const byte *)pDesc + pDesc->animindex, MAX( pDesc->numframes, 1 ) ) )
 				return Fail( "animation data", i );
 		}
 
@@ -324,8 +477,7 @@ bool CStudioHdrValidator::ValidateAnims()
 			for ( int r = 0; r < pDesc->numikrules; r++ )
 			{
 				const mstudioikrule_t *pRule = (const mstudioikrule_t *)( (const byte *)pDesc + nIKRuleOffset ) + r;
-				if ( (unsigned)pRule->chain >= (unsigned)h->numikchains || pRule->bone < -1 || pRule->bone >= h->numbones ||
-					!OptString( pRule, pRule->szattachmentindex ) )
+				if ( !ValidateIKRule( pDesc, pRule ) || !OptString( pRule, pRule->szattachmentindex ) )
 					return Fail( "animation IK rule", i );
 			}
 		}
@@ -347,13 +499,13 @@ bool CStudioHdrValidator::ValidateAnimBlock( int nBlock )
 			for ( int s = 0; s < nSections; s++ )
 			{
 				const mstudioanimsections_t *pSection = pDesc->pSection( s );
-				if ( pSection->animblock == nBlock && !ValidateAnimData( pDesc, m_pBase + pSection->animindex ) )
+				if ( pSection->animblock == nBlock && !ValidateAnimData( pDesc, m_pBase + pSection->animindex, SectionFrames( pDesc, s ) ) )
 					return Fail( "animation section data", i );
 			}
 		}
 		else if ( pDesc->animblock == nBlock && !( pDesc->flags & STUDIO_ALLZEROS ) )
 		{
-			if ( pDesc->animindex < 0 || !ValidateAnimData( pDesc, m_pBase + pDesc->animindex ) )
+			if ( pDesc->animindex < 0 || !ValidateAnimData( pDesc, m_pBase + pDesc->animindex, MAX( pDesc->numframes, 1 ) ) )
 				return Fail( "animation data", i );
 		}
 
@@ -365,10 +517,14 @@ bool CStudioHdrValidator::ValidateAnimBlock( int nBlock )
 			for ( int r = 0; r < pDesc->numikrules; r++ )
 			{
 				const mstudioikrule_t *pRule = (const mstudioikrule_t *)( m_pBase + pDesc->animblockikruleindex ) + r;
-				if ( (unsigned)pRule->chain >= (unsigned)h->numikchains || pRule->bone < -1 || pRule->bone >= h->numbones )
+				if ( !ValidateIKRule( pDesc, pRule ) )
 					return Fail( "animation IK rule", i );
 			}
 		}
+
+		// the local hierarchy table in the block (mstudioanimdesc_t::pHierarchy)
+		if ( pDesc->animblock == nBlock && ( pDesc->localhierarchyindex < 0 || !ValidateHierarchy( pDesc, m_pBase ) ) )
+			return Fail( "animation local hierarchy", i );
 	}
 	return true;
 }
@@ -405,7 +561,10 @@ bool CStudioHdrValidator::ValidateSequences()
 		// and models/vortigaunt_gestures.mdl); mstudioseqdesc_t::anim() then reads the first entry.
 		if ( pSeq->groupsize[0] < 0 || pSeq->groupsize[1] < 0 )
 			return Fail( "sequence blend grid size", i );
-		if ( !Range( pSeq, pSeq->animindexindex, MAX( (int64)pSeq->groupsize[0] * pSeq->groupsize[1], (int64)1 ), sizeof( short ) ) )
+		// anim() clamps x and y to the grid, or to 0 on an axis of size 0, and reads entry
+		// y * groupsize[0] + x: up to (MAX(groupsize[1], 1) - 1) * groupsize[0] + MAX(groupsize[0], 1)
+		int64 nGridEntries = ( MAX( (int64)pSeq->groupsize[1], (int64)1 ) - 1 ) * pSeq->groupsize[0] + MAX( (int64)pSeq->groupsize[0], (int64)1 );
+		if ( !Range( pSeq, pSeq->animindexindex, nGridEntries, sizeof( short ) ) )
 			return Fail( "sequence blend grid range", i );
 		// the animation numbers aren't checked: pLocalAnimdesc() uses animation 0 for numbers
 		// out of range (some server models reference missing animations)

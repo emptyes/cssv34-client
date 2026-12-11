@@ -623,6 +623,13 @@ void SetupSingleBoneMatrix(
 
 static void CalcDecompressedAnimation( const mstudiocompressedikerror_t *pCompressed, int iFrame, float fraq, Vector &pos, Quaternion &q )
 {
+	// a frame before the start of the data (a cycle before the rule or hierarchy start) would
+	// read in front of the value streams
+	if ( iFrame < 0 )
+	{
+		iFrame = 0;
+		fraq = 0.0f;
+	}
 	if (fraq > 0.0001f)
 	{
 		Vector p1, p2;
@@ -1157,7 +1164,7 @@ static void CalcAnimation( const CStudioHdr *pStudioHdr,	Vector *pos, Quaternion
 
 			if (pStudioHdr->boneFlags(pHierarchy->iBone) & boneMask)
 			{
-				if (pStudioHdr->boneFlags(pHierarchy->iNewParent) & boneMask)
+				if (pHierarchy->iNewParent == -1 || (pStudioHdr->boneFlags(pHierarchy->iNewParent) & boneMask))
 				{
 					CalcLocalHierarchyAnimation( pStudioHdr, boneToWorld, boneComputed, pos, q, pbone, pHierarchy, pHierarchy->iBone, pHierarchy->iNewParent, cycle, iFrame, s, boneMask );
 				}
