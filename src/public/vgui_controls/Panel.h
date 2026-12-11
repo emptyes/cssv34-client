@@ -942,6 +942,12 @@ public:
 	// Call after reparenting or renaming panels without going through
 	// Panel::SetParent / Panel::SetName, so cached lookup misses are dropped.
 	static void NotifyHierarchyChanged() { ++s_nHierarchyGeneration; }
+	// Lookup statistics for this module (vgui_findchild_stats in the client).
+	struct FindChildStats_t { unsigned int nHits, nMisses, nStaleMisses, nGeneration; };
+	static FindChildStats_t GetFindChildStats( bool bReset );
+private:
+	static unsigned int s_nFindChildHits, s_nFindChildMisses, s_nFindChildStaleMisses;
+public:
 private:
 
 	CPanelAnimationVar( float, m_flAlpha, "alpha", "255" );

@@ -394,6 +394,17 @@ KeyBindingContextHandle_t Panel::CreateKeyBindingsContext( char const *filename,
 COMPILE_TIME_ASSERT( ( MOUSE_MIDDLE - MOUSE_LEFT ) == 2 );
 Panel* Panel::m_sMousePressedPanels[] = { NULL, NULL, NULL };
 unsigned int Panel::s_nHierarchyGeneration = 1;
+unsigned int Panel::s_nFindChildHits = 0;
+unsigned int Panel::s_nFindChildMisses = 0;
+unsigned int Panel::s_nFindChildStaleMisses = 0;
+
+Panel::FindChildStats_t Panel::GetFindChildStats( bool bReset )
+{
+	FindChildStats_t stats = { s_nFindChildHits, s_nFindChildMisses, s_nFindChildStaleMisses, s_nHierarchyGeneration };
+	if ( bReset )
+		s_nFindChildHits = s_nFindChildMisses = s_nFindChildStaleMisses = 0;
+	return stats;
+}
 
 //-----------------------------------------------------------------------------
 // Purpose: static method
@@ -1595,16 +1606,24 @@ Panel *Panel::FindChildByName(const char *childName, bool recurseDown)
 	{
 		FindChildCacheEntry_t &entry = cache[ idx ];
 		if ( !entry.bFound )
+		{
+			++s_nFindChildHits;
 			return NULL;
+		}
 
 		VPANEL hCached = entry.hPanel.Get();
 		Panel *pCached = hCached ? ipanel()->GetPanel( hCached, GetControlsModuleName() ) : NULL;
 		if ( pCached && pCached != this && !V_stricmp( pCached->GetName(), childName ) &&
 			 ( recurseDown ? pCached->HasParent( GetVPanel() ) : pCached->GetVParent() == GetVPanel() ) )
 		{
+			++s_nFindChildHits;
 			return pCached;
 		}
 	}
+
+	++s_nFindChildMisses;
+	if ( idx != cache.InvalidIndex() && cache[ idx ].nGeneration != s_nHierarchyGeneration )
+		++s_nFindChildStaleMisses;
 
 	Panel *pFound;
 	{

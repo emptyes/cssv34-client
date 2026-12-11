@@ -299,6 +299,14 @@ void VGui_PostRender()
 {
 }
 
+CON_COMMAND( vgui_findchild_stats, "Prints panel name lookup cache statistics for the client UI since the last call." )
+{
+	vgui::Panel::FindChildStats_t stats = vgui::Panel::GetFindChildStats( true );
+	unsigned int nTotal = stats.nHits + stats.nMisses;
+	Msg( "Panel name lookups: %u, cached: %u (%.1f%%), full searches: %u (after a panel tree change: %u), tree changes so far: %u\n",
+		nTotal, stats.nHits, nTotal ? 100.0 * stats.nHits / nTotal : 0.0, stats.nMisses, stats.nStaleMisses, stats.nGeneration - 1 );
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: 
 // Input  : cl_panelanimation - 
