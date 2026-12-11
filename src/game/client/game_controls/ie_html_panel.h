@@ -15,6 +15,7 @@
 
 #include <vgui_controls/Panel.h>
 #include "tier1/utlvector.h"
+#include "tier1/utlstring.h"
 
 class CIEBrowser;
 
@@ -30,6 +31,8 @@ public:
 
 	// creates the browser on first use; false if it can't be created
 	bool OpenURL( const char *pszURL );
+	// shows HTML text (an MOTD sent as text, not as a URL); same rights as a web page
+	bool OpenHTML( const char *pszHTML );
 
 	// destroys the browser (stops scripts, frees memory); OpenURL creates it again
 	void CloseBrowser();
@@ -46,6 +49,7 @@ protected:
 
 private:
 	void GetCursorLocal( int &x, int &y );
+	bool CreateBrowser();
 
 	CIEBrowser				*m_pBrowser;
 	bool					m_bBrowserFailed;
@@ -55,6 +59,10 @@ private:
 	int						m_nFrameWide, m_nFrameTall;
 	bool					m_bHasFrame;
 	float					m_flNextRender;
+	int						m_nLastHTMLState;
+	int						m_nLastHTMLWrites;
+	int						m_nLastHTMLBodyChars;
+	CUtlString				m_ShownHTML;			// HTML text the browser was given last
 };
 
 #endif // IE_HTML_PANEL_H

@@ -25,6 +25,7 @@
 #include <shellapi.h>
 #include <wchar.h>
 #include <string.h>
+#include <ctype.h>
 
 #ifdef _MSC_VER
 #pragma comment( lib, "ole32.lib" )
@@ -113,12 +114,17 @@ public:
 	bool Create( int nWide, int nTall );
 	void Destroy();
 
-	void Navigate( const char *pszURL );
+	void Navigate( const char *pszURL, BSTR bstrHTML = NULL );
+	void NavigateHTML( BSTR bstrHTML );
 	void SetSize( int nWide, int nTall );
 	bool Render( unsigned char *pRGBA, int nWide, int nTall );
 	void PostMouse( UINT msg, WPARAM wParam, int x, int y );
 	void Scroll( int nPixels );
 	void DisableDragging();
+	void WriteHTMLIfBlank( bool bCheckIdle );
+	int GetHTMLState() const { return m_nHTMLState; }
+	int GetHTMLWrites() const { return m_nHTMLWrites; }
+	int GetHTMLBodyChars() const { return m_nHTMLBodyChars; }
 
 	// IUnknown
 	STDMETHODIMP QueryInterface( REFIID riid, void **ppv );
@@ -205,6 +211,10 @@ private:
 	bool				m_bButtonDown;
 	DWORD				m_dwLastClickTick;	// GetTickCount() of the last click on the page
 	wchar_t				m_szPageHost[256];	// host of the page the game opened
+	BSTR				m_bstrHTML;			// HTML text shown in about:blank (kept while the page is open)
+	int					m_nHTMLState;		// see CIEBrowser::GetHTMLState
+	int					m_nHTMLWrites;		// how many times it was written
+	int					m_nHTMLBodyChars;	// size of the body after the last check (diagnostics)
 	bool				m_bOleInitialized;
 
 	IOleObject			*m_pOleObject;
@@ -229,6 +239,10 @@ CIEBrowserHost::CIEBrowserHost()
 	m_bButtonDown = false;
 	m_dwLastClickTick = 0;
 	m_szPageHost[0] = 0;
+	m_bstrHTML = NULL;
+	m_nHTMLState = 0;
+	m_nHTMLWrites = 0;
+	m_nHTMLBodyChars = -1;
 	m_bOleInitialized = false;
 	m_pOleObject = NULL;
 	m_pInPlaceObject = NULL;
@@ -325,6 +339,15 @@ static void GetURLHost( const wchar_t *pszURL, wchar_t *pszHost, int nHostChars 
 	pszHost[n] = 0;
 }
 
+// schemes a page in the MOTD panel may navigate to
+static bool IsAllowedPanelURL( const wchar_t *pszURL )
+{
+	return !_wcsnicmp( pszURL, L"http://", 7 ) ||
+		!_wcsnicmp( pszURL, L"https://", 8 ) ||
+		!_wcsnicmp( pszURL, L"about:", 6 ) ||
+		!_wcsnicmp( pszURL, L"javascript:", 11 );
+}
+
 STDMETHODIMP CIEBrowserHost::Invoke( DISPID dispIdMember, REFIID, LCID, WORD, DISPPARAMS *pDispParams, VARIANT *pVarResult, EXCEPINFO *, UINT * )
 {
 	switch ( dispIdMember )
@@ -340,26 +363,44 @@ STDMETHODIMP CIEBrowserHost::Invoke( DISPID dispIdMember, REFIID, LCID, WORD, DI
 		return S_OK;
 
 	case DISPID_DOCUMENTCOMPLETE:
+		// args (reversed): pDisp, URL
+		if ( m_bstrHTML && pDispParams && pDispParams->cArgs >= 2 )
+		{
+			// the top level about:blank has loaded: write the server's HTML into it
+			VARIANT &frame = pDispParams->rgvarg[1];
+			bool bTopLevel = false;
+			if ( frame.vt == VT_DISPATCH && frame.pdispVal && m_pBrowser )
+			{
+				IUnknown *pFrame = NULL, *pTop = NULL;
+				frame.pdispVal->QueryInterface( IID_IUnknown, (void **)&pFrame );
+				m_pBrowser->QueryInterface( IID_IUnknown, (void **)&pTop );
+				bTopLevel = pFrame && pFrame == pTop;
+				if ( pFrame ) pFrame->Release();
+				if ( pTop ) pTop->Release();
+			}
+			if ( bTopLevel )
+				WriteHTMLIfBlank( false );
+		}
 		DisableDragging();
 		return S_OK;
 
 	case DISPID_BEFORENAVIGATE2:
-		// A link the player clicked that leads to another site opens in the system browser:
-		// the in-game IE11 engine can't show most modern sites (a blank page). Navigation
-		// within the server's site, and navigation by the page itself, stay in the panel.
 		// args (reversed): pDisp, URL, Flags, TargetFrameName, PostData, Headers, Cancel
-		if ( pDispParams && pDispParams->cArgs >= 7 && GetTickCount() - m_dwLastClickTick < 1000 )
+		if ( pDispParams && pDispParams->cArgs >= 7 )
 		{
 			VARIANT &frame = pDispParams->rgvarg[6];
 			VARIANT &url = pDispParams->rgvarg[5];
 			VARIANT &cancel = pDispParams->rgvarg[0];
+			if ( cancel.vt != ( VT_BYREF | VT_BOOL ) || !cancel.pboolVal )
+				return S_OK;
+
 			const wchar_t *pszURL = NULL;
 			if ( url.vt == ( VT_BYREF | VT_VARIANT ) && url.pvarVal && url.pvarVal->vt == VT_BSTR )
 				pszURL = url.pvarVal->bstrVal;
 			else if ( url.vt == VT_BSTR )
 				pszURL = url.bstrVal;
 
-			// only the top level page, not frames inside it
+			// the top level page, not frames inside it
 			bool bTopLevel = false;
 			if ( frame.vt == VT_DISPATCH && frame.pdispVal && m_pBrowser )
 			{
@@ -371,9 +412,21 @@ STDMETHODIMP CIEBrowserHost::Invoke( DISPID dispIdMember, REFIID, LCID, WORD, DI
 				if ( pTop ) pTop->Release();
 			}
 
-			wchar_t szHost[256];
-			if ( pszURL && bTopLevel && cancel.vt == ( VT_BYREF | VT_BOOL ) && cancel.pboolVal )
+			// The page comes from the server: it may only lead to web pages. Other schemes
+			// (file:, res:, protocols of installed programs such as ms-msdt: or search-ms:)
+			// are cancelled, in frames too, so a page can't open local files or programs.
+			if ( !pszURL || !IsAllowedPanelURL( pszURL ) )
 			{
+				*cancel.pboolVal = VARIANT_TRUE;
+				return S_OK;
+			}
+
+			// A link the player clicked that leads to another site opens in the system browser:
+			// the in-game IE11 engine can't show most modern sites (a blank page). Navigation
+			// within the server's site, and navigation by the page itself, stay in the panel.
+			if ( bTopLevel && GetTickCount() - m_dwLastClickTick < 1000 )
+			{
+				wchar_t szHost[256];
 				GetURLHost( pszURL, szHost, ARRAYSIZE( szHost ) );
 				if ( szHost[0] && _wcsicmp( szHost, m_szPageHost ) )
 				{
@@ -470,6 +523,12 @@ bool CIEBrowserHost::Create( int nWide, int nTall )
 
 void CIEBrowserHost::Destroy()
 {
+	if ( m_bstrHTML )
+	{
+		SysFreeString( m_bstrHTML );
+		m_bstrHTML = NULL;
+	}
+
 	if ( m_pConnectionPoint )
 	{
 		if ( m_dwAdviseCookie )
@@ -522,18 +581,15 @@ void CIEBrowserHost::Destroy()
 	}
 }
 
-void CIEBrowserHost::Navigate( const char *pszURL )
+void CIEBrowserHost::Navigate( const char *pszURL, BSTR bstrHTML )
 {
-	if ( !m_pBrowser || !pszURL || !pszURL[0] )
-		return;
-
-	int nChars = MultiByteToWideChar( CP_UTF8, 0, pszURL, -1, NULL, 0 );
-	if ( nChars <= 0 )
-		return;
-
-	BSTR bstrURL = SysAllocStringLen( NULL, nChars - 1 );
+	int nChars = ( m_pBrowser && pszURL && pszURL[0] ) ? MultiByteToWideChar( CP_UTF8, 0, pszURL, -1, NULL, 0 ) : 0;
+	BSTR bstrURL = nChars > 0 ? SysAllocStringLen( NULL, nChars - 1 ) : NULL;
 	if ( !bstrURL )
+	{
+		SysFreeString( bstrHTML );
 		return;
+	}
 	MultiByteToWideChar( CP_UTF8, 0, pszURL, -1, bstrURL, nChars );
 
 	VARIANT url, empty;
@@ -544,6 +600,15 @@ void CIEBrowserHost::Navigate( const char *pszURL )
 
 	// links the player clicks to other sites open in the system browser (see Invoke)
 	GetURLHost( bstrURL, m_szPageHost, ARRAYSIZE( m_szPageHost ) );
+
+	// a new page replaces HTML text that hasn't been written yet; set before the
+	// navigation starts, in case about:blank completes right away
+	if ( m_bstrHTML )
+		SysFreeString( m_bstrHTML );
+	m_bstrHTML = bstrHTML;
+	m_nHTMLState = bstrHTML ? 1 : 0;
+	m_nHTMLWrites = 0;
+	m_nHTMLBodyChars = -1;
 
 	m_pBrowser->Navigate2( &url, &empty, &empty, &empty, &empty );
 	VariantClear( &url );
@@ -592,6 +657,8 @@ void CIEBrowserHost::ReleaseBitmap()
 
 bool CIEBrowserHost::Render( unsigned char *pRGBA, int nWide, int nTall )
 {
+	WriteHTMLIfBlank( true );
+
 	if ( !m_pViewObject || !pRGBA || nWide <= 0 || nTall <= 0 )
 		return false;
 
@@ -750,10 +817,115 @@ void CIEBrowserHost::DisableDragging()
 	pDocDisp->Release();
 }
 
+// HTML text the server sends as MOTD (instead of a URL) is written into about:blank:
+// the page then has the rights of an Internet page. Opened from a file:// copy on
+// disk it would run in the Local Machine zone, where scripts can read local files.
+void CIEBrowserHost::NavigateHTML( BSTR bstrHTML )
+{
+	if ( !m_pBrowser || !bstrHTML )
+	{
+		SysFreeString( bstrHTML );
+		return;
+	}
+
+	// written once about:blank has loaded (see WriteHTMLIfBlank); replaces older text
+	Navigate( "about:blank", bstrHTML );
+}
+
+// The text is written whenever the top level page is an empty about:blank: after it
+// has loaded (events), and on every render in case an event didn't come or a later
+// about:blank load (several requests to show the MOTD) replaced the written page.
+void CIEBrowserHost::WriteHTMLIfBlank( bool bCheckIdle )
+{
+	if ( !m_bstrHTML || !m_pBrowser || m_nHTMLWrites >= 8 )
+		return;
+
+	if ( bCheckIdle )
+	{
+		VARIANT_BOOL bBusy = VARIANT_TRUE;
+		READYSTATE rs = READYSTATE_UNINITIALIZED;
+		if ( FAILED( m_pBrowser->get_Busy( &bBusy ) ) || bBusy ||
+			FAILED( m_pBrowser->get_ReadyState( &rs ) ) || rs != READYSTATE_COMPLETE )
+			return;
+	}
+
+	// only into about:blank; once a link led to a web page, the text is done with
+	BSTR bstrLocation = NULL;
+	bool bBlank = SUCCEEDED( m_pBrowser->get_LocationURL( &bstrLocation ) ) && bstrLocation &&
+		!_wcsnicmp( bstrLocation, L"about:", 6 );
+	SysFreeString( bstrLocation );
+	if ( !bBlank )
+		return;
+
+	IDispatch *pDocDisp = NULL;
+	IHTMLDocument2 *pDoc = NULL;
+	if ( FAILED( m_pBrowser->get_Document( &pDocDisp ) ) || !pDocDisp ||
+		FAILED( pDocDisp->QueryInterface( IID_IHTMLDocument2, (void **)&pDoc ) ) || !pDoc )
+	{
+		if ( pDocDisp )
+			pDocDisp->Release();
+		if ( !bCheckIdle )
+			m_nHTMLState = -1;	// no HTML document yet
+		return;
+	}
+
+	// already shows the text?
+	int nBodyChars = 0;
+	IHTMLElement *pBody = NULL;
+	if ( SUCCEEDED( pDoc->get_body( &pBody ) ) && pBody )
+	{
+		BSTR bstrInner = NULL;
+		if ( SUCCEEDED( pBody->get_innerHTML( &bstrInner ) ) && bstrInner )
+			nBodyChars = (int)SysStringLen( bstrInner );
+		SysFreeString( bstrInner );
+		pBody->Release();
+	}
+	m_nHTMLBodyChars = nBodyChars;
+
+	if ( nBodyChars == 0 )
+	{
+		// Load the text as a page from a stream (the way Microsoft documents for the
+		// WebBrowser control): unlike document.write it goes through a normal load,
+		// with readyState and DocumentComplete. UTF-16 with a BOM, so no charset guessing.
+		HRESULT hr = E_FAIL;
+		IPersistStreamInit *pPSI = NULL;
+		if ( SUCCEEDED( pDocDisp->QueryInterface( IID_IPersistStreamInit, (void **)&pPSI ) ) && pPSI )
+		{
+			UINT nChars = SysStringLen( m_bstrHTML );
+			SIZE_T cb = ( (SIZE_T)nChars + 1 ) * sizeof( wchar_t );
+			HGLOBAL hMem = GlobalAlloc( GMEM_MOVEABLE, cb );
+			wchar_t *pMem = hMem ? (wchar_t *)GlobalLock( hMem ) : NULL;
+			if ( pMem )
+			{
+				pMem[0] = 0xFEFF;
+				memcpy( pMem + 1, m_bstrHTML, nChars * sizeof( wchar_t ) );
+				GlobalUnlock( hMem );
+
+				IStream *pStream = NULL;
+				if ( SUCCEEDED( CreateStreamOnHGlobal( hMem, TRUE, &pStream ) ) && pStream )
+				{
+					hMem = NULL;	// owned by the stream
+					if ( SUCCEEDED( pPSI->InitNew() ) )
+						hr = pPSI->Load( pStream );
+					pStream->Release();
+				}
+			}
+			if ( hMem )
+				GlobalFree( hMem );
+			pPSI->Release();
+		}
+		m_nHTMLWrites++;
+		m_nHTMLState = SUCCEEDED( hr ) ? 2 : -3;
+	}
+
+	pDoc->Release();
+	pDocDisp->Release();
+}
+
 //-----------------------------------------------------------------------------
 // CIEBrowser
 //-----------------------------------------------------------------------------
-CIEBrowser::CIEBrowser() : m_pHost( 0 )
+CIEBrowser::CIEBrowser() : m_pHost( 0 ), m_bHTMLConvertFailed( false )
 {
 }
 
@@ -790,8 +962,74 @@ void CIEBrowser::Shutdown()
 
 void CIEBrowser::Navigate( const char *pszURL )
 {
+	m_bHTMLConvertFailed = false;
 	if ( m_pHost )
 		m_pHost->Navigate( pszURL );
+}
+
+// MOTD text has no fixed encoding: UTF-8 if it is valid UTF-8, otherwise the code page
+// its meta tag names (windows-1251 on many Russian servers) or the system code page
+static BSTR HTMLTextToBSTR( const char *pszHTML )
+{
+	if ( !strncmp( pszHTML, "\xEF\xBB\xBF", 3 ) )
+		pszHTML += 3;
+
+	int nLen = (int)strlen( pszHTML );
+	if ( nLen <= 0 )
+		return NULL;
+
+	UINT nCodePage = CP_UTF8;
+	DWORD dwFlags = MB_ERR_INVALID_CHARS;
+	int nChars = MultiByteToWideChar( nCodePage, dwFlags, pszHTML, nLen, NULL, 0 );
+	if ( nChars <= 0 )
+	{
+		char szHead[1024];
+		int nHead = nLen < (int)sizeof( szHead ) - 1 ? nLen : (int)sizeof( szHead ) - 1;
+		for ( int i = 0; i < nHead; i++ )
+			szHead[i] = (char)tolower( (unsigned char)pszHTML[i] );
+		szHead[nHead] = 0;
+
+		nCodePage = ( strstr( szHead, "1251" ) || strstr( szHead, "cyrillic" ) ) ? 1251 : CP_ACP;
+		dwFlags = 0;
+		nChars = MultiByteToWideChar( nCodePage, dwFlags, pszHTML, nLen, NULL, 0 );
+		if ( nChars <= 0 )
+			return NULL;
+	}
+
+	BSTR bstr = SysAllocStringLen( NULL, nChars );
+	if ( bstr )
+		MultiByteToWideChar( nCodePage, dwFlags, pszHTML, nLen, bstr, nChars );
+	return bstr;
+}
+
+void CIEBrowser::NavigateHTML( const char *pszHTML )
+{
+	if ( !m_pHost || !pszHTML )
+		return;
+
+	BSTR bstr = HTMLTextToBSTR( pszHTML );
+	m_bHTMLConvertFailed = false;
+	if ( bstr )
+		m_pHost->NavigateHTML( bstr );
+	else
+		m_bHTMLConvertFailed = true;
+}
+
+int CIEBrowser::GetHTMLWrites() const
+{
+	return m_pHost ? m_pHost->GetHTMLWrites() : 0;
+}
+
+int CIEBrowser::GetHTMLBodyChars() const
+{
+	return m_pHost ? m_pHost->GetHTMLBodyChars() : -1;
+}
+
+int CIEBrowser::GetHTMLState() const
+{
+	if ( m_bHTMLConvertFailed )
+		return -4;
+	return m_pHost ? m_pHost->GetHTMLState() : 0;
 }
 
 void CIEBrowser::SetSize( int nWide, int nTall )
@@ -826,11 +1064,15 @@ void CIEBrowser::Scroll( int nPixels )
 #else // !_WIN32
 
 // no WebBrowser control: the browser can't be created, callers fall back to text
-CIEBrowser::CIEBrowser() : m_pHost( 0 ) {}
+CIEBrowser::CIEBrowser() : m_pHost( 0 ), m_bHTMLConvertFailed( false ) {}
 CIEBrowser::~CIEBrowser() {}
 bool CIEBrowser::Init( int, int ) { return false; }
 void CIEBrowser::Shutdown() {}
 void CIEBrowser::Navigate( const char * ) {}
+void CIEBrowser::NavigateHTML( const char * ) {}
+int CIEBrowser::GetHTMLState() const { return 0; }
+int CIEBrowser::GetHTMLWrites() const { return 0; }
+int CIEBrowser::GetHTMLBodyChars() const { return -1; }
 void CIEBrowser::SetSize( int, int ) {}
 bool CIEBrowser::Render( unsigned char *, int, int ) { return false; }
 void CIEBrowser::MouseMove( int, int ) {}

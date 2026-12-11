@@ -29,6 +29,9 @@ CIEHTMLPanel::CIEHTMLPanel( Panel *pParent, const char *pszName ) : BaseClass( p
 	m_nFrameWide = m_nFrameTall = 0;
 	m_bHasFrame = false;
 	m_flNextRender = 0.0f;
+	m_nLastHTMLState = 0;
+	m_nLastHTMLWrites = 0;
+	m_nLastHTMLBodyChars = -1;
 
 	SetPaintBackgroundEnabled( false );
 	SetMouseInputEnabled( true );
@@ -55,39 +58,68 @@ bool CIEHTMLPanel::IsAvailable()
 #endif
 }
 
-bool CIEHTMLPanel::OpenURL( const char *pszURL )
+bool CIEHTMLPanel::CreateBrowser()
 {
 #ifdef _WIN32
-	if ( !pszURL || !pszURL[0] )
+	if ( m_pBrowser )
+		return true;
+
+	// don't retry every time the MOTD opens if the control is missing on this system
+	if ( m_bBrowserFailed )
 		return false;
 
-	if ( !m_pBrowser )
+	int wide, tall;
+	GetSize( wide, tall );
+
+	m_pBrowser = new CIEBrowser();
+	if ( !m_pBrowser->Init( clamp( wide, 1, IE_HTML_MAX_SIZE ), clamp( tall, 1, IE_HTML_MAX_SIZE ) ) )
 	{
-		// don't retry every time the MOTD opens if the control is missing on this system
-		if ( m_bBrowserFailed )
-			return false;
-
-		int wide, tall;
-		GetSize( wide, tall );
-
-		m_pBrowser = new CIEBrowser();
-		if ( !m_pBrowser->Init( clamp( wide, 1, IE_HTML_MAX_SIZE ), clamp( tall, 1, IE_HTML_MAX_SIZE ) ) )
-		{
-			Warning( "HTML MOTD: the Windows WebBrowser control is not available\n" );
-			delete m_pBrowser;
-			m_pBrowser = NULL;
-			m_bBrowserFailed = true;
-			return false;
-		}
+		Warning( "HTML MOTD: the Windows WebBrowser control is not available\n" );
+		delete m_pBrowser;
+		m_pBrowser = NULL;
+		m_bBrowserFailed = true;
+		return false;
 	}
-
-	m_bHasFrame = false;
-	m_flNextRender = 0.0f;
-	m_pBrowser->Navigate( pszURL );
 	return true;
 #else
 	return false;
 #endif
+}
+
+bool CIEHTMLPanel::OpenURL( const char *pszURL )
+{
+	if ( !pszURL || !pszURL[0] || !CreateBrowser() )
+		return false;
+
+	m_ShownHTML.Clear();
+	m_bHasFrame = false;
+	m_flNextRender = 0.0f;
+	m_pBrowser->Navigate( pszURL );
+	return true;
+}
+
+bool CIEHTMLPanel::OpenHTML( const char *pszHTML )
+{
+	if ( !pszHTML || !pszHTML[0] )
+		return false;
+
+	// the MOTD window asks to show the same text several times while it opens:
+	// loading about:blank again each time would only replace the page being written
+	if ( m_pBrowser && !V_strcmp( m_ShownHTML.Get(), pszHTML ) )
+		return true;
+
+	if ( !CreateBrowser() )
+		return false;
+
+	m_ShownHTML = pszHTML;
+	m_bHasFrame = false;
+	m_flNextRender = 0.0f;
+	m_nLastHTMLState = 0;
+	m_nLastHTMLWrites = 0;
+	m_nLastHTMLBodyChars = -1;
+	DevMsg( "HTML MOTD: showing %d bytes of HTML text\n", (int)V_strlen( pszHTML ) );
+	m_pBrowser->NavigateHTML( pszHTML );
+	return true;
 }
 
 void CIEHTMLPanel::CloseBrowser()
@@ -97,6 +129,7 @@ void CIEHTMLPanel::CloseBrowser()
 		delete m_pBrowser;
 		m_pBrowser = NULL;
 	}
+	m_ShownHTML.Clear();
 	m_bHasFrame = false;
 }
 
@@ -115,6 +148,24 @@ void CIEHTMLPanel::OnThink()
 
 	if ( !m_pBrowser || Plat_FloatTime() < m_flNextRender )
 		return;
+
+	// diagnostics of HTML text MOTDs (developer 1)
+	int nHTMLState = m_pBrowser->GetHTMLState();
+	if ( nHTMLState != m_nLastHTMLState )
+	{
+		m_nLastHTMLState = nHTMLState;
+		static const char *s_pszStates[] = { "text not convertible", "write failed", "no memory", "no HTML document", "none", "waiting for about:blank", "written" };
+		if ( nHTMLState >= -4 && nHTMLState <= 2 )
+			DevMsg( "HTML MOTD: text state: %s\n", s_pszStates[ nHTMLState + 4 ] );
+	}
+	int nWrites = m_pBrowser->GetHTMLWrites(), nBodyChars = m_pBrowser->GetHTMLBodyChars();
+	if ( nWrites != m_nLastHTMLWrites || nBodyChars != m_nLastHTMLBodyChars )
+	{
+		m_nLastHTMLWrites = nWrites;
+		m_nLastHTMLBodyChars = nBodyChars;
+		DevMsg( "HTML MOTD: text written %d time(s), page body %d chars\n", nWrites, nBodyChars );
+	}
+
 	m_flNextRender = Plat_FloatTime() + IE_HTML_RENDER_INTERVAL;
 
 	int wide, tall;
