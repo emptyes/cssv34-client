@@ -403,3 +403,4 @@ FodyWeavers.xsd
 /src/ltolibs
 /src/speex.tgz
 /win64_build
+src/build_tracy/
