@@ -405,3 +405,4 @@ FodyWeavers.xsd
 /win64_build
 src/build_tracy/
 src/build_fuzz/
+src/build_warn/
