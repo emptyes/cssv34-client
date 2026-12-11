@@ -381,7 +381,9 @@ void CBaseHudChatLine::Expire( void )
 //-----------------------------------------------------------------------------
 #ifndef _XBOX
 CBaseHudChatInputLine::CBaseHudChatInputLine( vgui::Panel *parent, char const *panelName ) : 
-	vgui::Panel( parent, panelName )
+	vgui::Panel( parent, panelName ),
+	m_pPrompt( NULL ),
+	m_pInput( NULL )
 {
 	SetMouseInputEnabled( false );
 
