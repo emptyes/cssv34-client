@@ -10,10 +10,14 @@ on:
         type: boolean
         default: false
       pgo:
-        description: 'PGO: optimize with src/pgo if it has profiles, instrument (build for recording a profile; never released) or off'
+        description: 'PGO: off, optimize with the profile in src/pgo, or instrument (build for recording a profile; never released)'
         type: choice
-        options: [optimize, instrument, 'off']
-        default: optimize
+        options: ['off', optimize, instrument]
+        default: 'off'
+      pgo_modules:
+        description: 'PGO optimize: only these modules (names of the .pgd files, comma separated; empty = all)'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -149,8 +153,10 @@ jobs:
       shell: pwsh
       run: |
         $ErrorActionPreference = 'Stop'
+        # off by default (also for pushes to master): the profiled build showed a black screen at start
         $mode = '${{ inputs.pgo }}'
-        if (-not $mode) { $mode = 'optimize' }
+        if (-not $mode) { $mode = 'off' }
+        $only = @('${{ inputs.pgo_modules }}'.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
         if ('${{ inputs.tracy }}' -eq 'true') { $mode = 'off' }
         if ($mode -eq 'optimize' -and -not (Test-Path src\pgo\pgd.7z)) {
           Write-Host 'No PGO profile in src/pgo: normal build'
@@ -163,6 +169,11 @@ jobs:
           7z x -y -opgo_counts src\pgo\pgc.7z | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "7z pgc failed" }
           foreach ($pgd in Get-ChildItem pgo_merged -Recurse -Filter *.pgd) {
+            if ($only.Count -gt 0 -and $only -notcontains $pgd.BaseName) {
+              Write-Host "PGO: $($pgd.Name) not selected, built without a profile"
+              Remove-Item $pgd.FullName
+              continue
+            }
             $pgcs = @(Get-ChildItem pgo_counts -Filter "$($pgd.BaseName)!*.pgc")
             if ($pgcs.Count -eq 0) {
               Write-Host "PGO: no counts for $($pgd.Name), built without a profile"
@@ -262,7 +273,7 @@ jobs:
     - name: Upload build
       uses: actions/upload-artifact@v4
       with:
-        name: cssv34_win64_${{ inputs.tracy && 'tracy_' || '' }}${{ steps.pgo.outputs.mode == 'instrument' && 'pgo_instrumented_' || '' }}${{ github.sha }}
+        name: cssv34_win64_${{ inputs.tracy && 'tracy_' || '' }}${{ steps.pgo.outputs.mode == 'instrument' && 'pgo_instrumented_' || '' }}${{ steps.pgo.outputs.mode == 'optimize' && 'pgo_' || '' }}${{ github.sha }}
         path: |
           src/cssv34_win64_optimized.zip
           src/cssv34_win64_pdb.7z
