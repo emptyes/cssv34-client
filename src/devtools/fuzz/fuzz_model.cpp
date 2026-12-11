@@ -214,8 +214,10 @@ static void WalkModel( const studiohdr_t *h )
 			TouchString( const_cast<mstudioevent_t *>( pSeq->pEvent( e ) )->pszEventName() );
 			TouchString( pSeq->pEvent( e )->pszOptions() );
 		}
+		// with groupsize[0] == 0 every y reads entry 0: walk it once, not groupsize[1] times
+		int nRows = pSeq->groupsize[0] > 0 ? MAX( pSeq->groupsize[1], 1 ) : 1;
 		for ( int x = 0; x < MAX( pSeq->groupsize[0], 1 ); x++ )
-			for ( int y = 0; y < MAX( pSeq->groupsize[1], 1 ); y++ )
+			for ( int y = 0; y < nRows; y++ )
 				Touch( h->pLocalAnimdesc( pSeq->anim( x, y ) ), sizeof( mstudioanimdesc_t ) );
 		if ( pSeq->weightlistindex )
 			for ( int b = 0; b < h->numbones; b++ )
