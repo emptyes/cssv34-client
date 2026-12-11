@@ -3580,6 +3580,16 @@ void CShaderDeviceDx8::Present()
 
 	UpdatePresentStats();
 
+#ifdef SHADERDEVICE_FLIPEX_SUPPORT
+	// With -flipex, report the presentation mode in the first frames of the game, when the console
+	// exists: the device is created before it, so messages printed there can't be seen.
+	static int s_nFramesUntilPresentInfo = 300;
+	if ( s_nFramesUntilPresentInfo > 0 && --s_nFramesUntilPresentInfo == 0 && CommandLine()->FindParm( "-flipex" ) )
+	{
+		PrintPresentInfo();
+	}
+#endif
+
 	if ( IsWindows() )
 	{
 		if ( hr == D3DERR_DRIVERINTERNALERROR )

@@ -24,7 +24,7 @@
 #define DEFAULT_GAME_DIR		"cstrike"
 
 #define CLIENT_WIDE				440
-#define CLIENT_TALL				432
+#define CLIENT_TALL				454
 #define MARGIN					14
 #define LABEL_WIDE				116
 #define CONTROL_X				( MARGIN + LABEL_WIDE )
@@ -72,7 +72,7 @@ static const char *s_pWindowModeNames[WINDOWMODE_COUNT] =
 	"Game default",
 	"Fullscreen",
 	"Windowed",
-	"Windowed (no border)",
+	"Borderless window",
 };
 
 struct LauncherSettings_t
@@ -652,19 +652,19 @@ static void CreateControls()
 	}
 
 	// advanced
-	CreateLabel( "Connect to server", 260 );
+	CreateLabel( "Connect to server", 282 );
 	CreateControl( 0, "EDIT", "", WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL,
-		CONTROL_X, 260, CLIENT_WIDE - CONTROL_X - MARGIN, 20, IDC_CONNECT );
+		CONTROL_X, 282, CLIENT_WIDE - CONTROL_X - MARGIN, 20, IDC_CONNECT );
 	SendDlgItemMessageA( s_hWnd, IDC_CONNECT, EM_LIMITTEXT, sizeof( s_Settings.szConnect ) - 1, 0 );
 
-	CreateLabel( "Extra parameters", 288 );
+	CreateLabel( "Extra parameters", 310 );
 	CreateControl( 0, "EDIT", "", WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL,
-		CONTROL_X, 288, CLIENT_WIDE - CONTROL_X - MARGIN, 20, IDC_EXTRAARGS );
+		CONTROL_X, 310, CLIENT_WIDE - CONTROL_X - MARGIN, 20, IDC_EXTRAARGS );
 	SendDlgItemMessageA( s_hWnd, IDC_EXTRAARGS, EM_LIMITTEXT, sizeof( s_Settings.szExtraArgs ) - 1, 0 );
 
-	CreateControl( 0, "STATIC", "Command line", SS_LEFT, MARGIN, 318, 200, 16, IDC_LABEL );
+	CreateControl( 0, "STATIC", "Command line", SS_LEFT, MARGIN, 340, 200, 16, IDC_LABEL );
 	CreateControl( 0, "EDIT", "", WS_BORDER | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL,
-		MARGIN, 336, CLIENT_WIDE - MARGIN * 2, 42, IDC_CMDLINE );
+		MARGIN, 358, CLIENT_WIDE - MARGIN * 2, 42, IDC_CMDLINE );
 
 	// buttons
 	CreateControl( 0, "BUTTON", "Play", WS_TABSTOP | BS_OWNERDRAW, CLIENT_WIDE - MARGIN - 84 * 2 - 8, CLIENT_TALL - MARGIN - 24, 84, 24, IDOK );
@@ -728,7 +728,7 @@ static void OnPaint()
 
 	DrawSection( hDC, "Video", 46 );
 	DrawSection( hDC, "Options", 142 );
-	DrawSection( hDC, "Advanced", 236 );
+	DrawSection( hDC, "Advanced", 258 );
 
 	EndPaint( s_hWnd, &ps );
 }
