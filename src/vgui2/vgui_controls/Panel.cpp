@@ -393,6 +393,7 @@ KeyBindingContextHandle_t Panel::CreateKeyBindingsContext( char const *filename,
 
 COMPILE_TIME_ASSERT( ( MOUSE_MIDDLE - MOUSE_LEFT ) == 2 );
 Panel* Panel::m_sMousePressedPanels[] = { NULL, NULL, NULL };
+unsigned int Panel::s_nHierarchyGeneration = 1;
 
 //-----------------------------------------------------------------------------
 // Purpose: static method
@@ -839,6 +840,8 @@ void Panel::SetName( const char *panelName )
 	{
 		return;
 	}
+
+	NotifyHierarchyChanged();
 
 	if (_panelName)
 	{
@@ -1425,12 +1428,6 @@ void Panel::SetParent(Panel *newParent)
 	// FIXME: !!! work out how to handle this properly!
 	//	Assert(!newParent || !strcmp(newParent->GetModuleName(), GetControlsModuleName()));
 
-	Panel* pCurrentParent = GetParent();
-	if ( pCurrentParent )
-	{
-		pCurrentParent->m_dictChidlren.Remove( GetName() );
-	}
-
 	if (newParent)
 	{
 		SetParent(newParent->GetVPanel());
@@ -1446,6 +1443,7 @@ void Panel::SetParent(Panel *newParent)
 //-----------------------------------------------------------------------------
 void Panel::SetParent(VPANEL newParent)
 {
+	NotifyHierarchyChanged();
 
 	if (newParent)
 	{
@@ -1474,6 +1472,8 @@ void Panel::SetParent(VPANEL newParent)
 	}
 
 	UpdateSiblingPin();
+
+	NotifyHierarchyChanged();
 }
 
 //-----------------------------------------------------------------------------
@@ -1482,12 +1482,7 @@ void Panel::SetParent(VPANEL newParent)
 void Panel::OnChildAdded(VPANEL child)
 {
 	Assert( !_flags.IsFlagSet( IN_PERFORM_LAYOUT ) );
-	Panel *pChild = ipanel()->GetPanel(child, GetControlsModuleName());
-	if ( pChild )
-	{
-		auto idx = m_dictChidlren.Insert( pChild->GetName() );
-		m_dictChidlren[ idx ].Set( child );
-	}
+	NotifyHierarchyChanged();
 }
 
 //-----------------------------------------------------------------------------
@@ -1586,21 +1581,53 @@ Panel *Panel::FindChildByName(const char *childName, bool recurseDown)
 {
 	tmZone( TELEMETRY_LEVEL0, TMZF_NONE, "%s - %s finding %s", __FUNCTION__, GetName(), childName );
 
-	auto idx = m_dictChidlren.Find( childName );
-	if ( idx != m_dictChidlren.InvalidIndex() )
+	if ( !childName )
+		return NULL;
+
+	// HUD animation scripts look panels up by name from the viewport root on
+	// every event, many of them several levels deep or not present at all.
+	// Without a cache each such lookup walks the whole HUD tree. Entries are
+	// only trusted while no panel has been added, moved, renamed or deleted
+	// since they were made, so the result is the same as a fresh search.
+	CUtlDict< FindChildCacheEntry_t > &cache = recurseDown ? m_dictDescendants : m_dictChidlren;
+	auto idx = cache.Find( childName );
+	if ( idx != cache.InvalidIndex() && cache[ idx ].nGeneration == s_nHierarchyGeneration )
 	{
-		Panel *pCachedChild = ipanel()->GetPanel( m_dictChidlren[ idx ], GetControlsModuleName() );
-		
-		if ( !pCachedChild )
+		FindChildCacheEntry_t &entry = cache[ idx ];
+		if ( !entry.bFound )
+			return NULL;
+
+		VPANEL hCached = entry.hPanel.Get();
+		Panel *pCached = hCached ? ipanel()->GetPanel( hCached, GetControlsModuleName() ) : NULL;
+		if ( pCached && pCached != this && !V_stricmp( pCached->GetName(), childName ) &&
+			 ( recurseDown ? pCached->HasParent( GetVPanel() ) : pCached->GetVParent() == GetVPanel() ) )
 		{
-			m_dictChidlren.Remove( childName );
-		}
-		else
-		{
-			return pCachedChild;
+			return pCached;
 		}
 	}
 
+	Panel *pFound;
+	{
+		tmZone( TELEMETRY_LEVEL0, TMZF_NONE, "FindChildByName cache miss" );
+		pFound = FindChildByNameUncached( childName, recurseDown );
+	}
+
+	FindChildCacheEntry_t entry;
+	if ( pFound )
+		entry.hPanel.Set( pFound->GetVPanel() );
+	entry.bFound = pFound != NULL;
+	entry.nGeneration = s_nHierarchyGeneration;
+	idx = cache.Find( childName );
+	if ( idx == cache.InvalidIndex() )
+		cache.Insert( childName, entry );
+	else
+		cache[ idx ] = entry;
+
+	return pFound;
+}
+
+Panel *Panel::FindChildByNameUncached( const char *childName, bool recurseDown )
+{
 	for (int i = 0; i < GetChildCount(); i++)
 	{
 		Panel *pChild = GetChild(i);
@@ -1608,23 +1635,16 @@ Panel *Panel::FindChildByName(const char *childName, bool recurseDown)
 			continue;
 
 		if (!V_stricmp(pChild->GetName(), childName))
-		{
-			idx = m_dictChidlren.Insert( childName );
-			m_dictChidlren[ idx ].Set( pChild->GetVPanel() );
 			return pChild;
-		}
 
 		if (recurseDown)
 		{
-			Panel *panel = pChild->FindChildByName(childName, recurseDown);
+			Panel *panel = pChild->FindChildByNameUncached(childName, recurseDown);
 			if ( panel )
-			{
 				return panel;
-			}
 		}
 	}
 
-	m_dictChidlren.Insert( childName ); // Defaults the handle to INVALID_PANEL
 	return NULL;
 }
 

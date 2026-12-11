@@ -232,6 +232,9 @@ public:
 	virtual CUtlVector< VPANEL > &GetChildren();
 	int FindChildIndexByName( const char *childName );
 	Panel *FindChildByName(const char *childName, bool recurseDown = false);
+private:
+	Panel *FindChildByNameUncached(const char *childName, bool recurseDown);
+public:
 	Panel *FindSiblingByName(const char *siblingName);
 	void CallParentFunction(KeyValues *message);
 
@@ -921,7 +924,25 @@ private:
 
 	static Panel* m_sMousePressedPanels[ ( MOUSE_MIDDLE - MOUSE_LEFT ) + 1 ];
 
-	CUtlDict< VPanelHandle > m_dictChidlren;
+	// Name lookup caches for FindChildByName (direct children / whole
+	// subtree). Entries, hits and misses alike, are trusted only while
+	// s_nHierarchyGeneration is unchanged; hits are also re-validated on use.
+	struct FindChildCacheEntry_t
+	{
+		FindChildCacheEntry_t() : nGeneration( 0 ), bFound( false ) {}
+		VPanelHandle hPanel;
+		unsigned int nGeneration;
+		bool bFound;
+	};
+	CUtlDict< FindChildCacheEntry_t > m_dictChidlren;
+	CUtlDict< FindChildCacheEntry_t > m_dictDescendants;
+	static unsigned int s_nHierarchyGeneration;
+
+public:
+	// Call after reparenting or renaming panels without going through
+	// Panel::SetParent / Panel::SetName, so cached lookup misses are dropped.
+	static void NotifyHierarchyChanged() { ++s_nHierarchyGeneration; }
+private:
 
 	CPanelAnimationVar( float, m_flAlpha, "alpha", "255" );
 
