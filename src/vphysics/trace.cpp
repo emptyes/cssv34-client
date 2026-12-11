@@ -220,7 +220,7 @@ void InitLeafmap( IVP_Compact_Ledge *pLedge, leafmap_t *pLeafmapOut )
 			// or vert sharing with a large collection of convexes.  In that case the 
 			// number could be high, but this approach to implementing support is invalid
 			// because the vert range is polluted
-			if ( vertCount < BRUTE_FORCE_VERT_COUNT )
+			if ( vertCount > 0 && vertCount < BRUTE_FORCE_VERT_COUNT )
 			{
 				char hasVert[BRUTE_FORCE_VERT_COUNT];
 				memset(hasVert, 0, sizeof(hasVert[0])*vertCount);

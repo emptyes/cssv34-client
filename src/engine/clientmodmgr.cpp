@@ -30,7 +30,9 @@ static CClientModManager s_mgr;
 IClientModManager* g_pClientModManager = (IClientModManager*)&s_mgr;
 
 CClientModManager::CClientModManager() {
-	// nothing to do here
+	// ConVar takes its flags as int, which drops FCVAR_HIDDEN_FROM_SERVER (bit 32).
+	// cm_enabled is defined above, so it is constructed before this object.
+	cm_enabled.AddFlags(FCVAR_HIDDEN_FROM_SERVER);
 }
 
 CClientModManager::~CClientModManager() {

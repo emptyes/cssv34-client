@@ -2330,7 +2330,7 @@ int NET_SendLong(INetChannel* chan, int sock, SOCKET s, const char FAR* buf, int
 			else
 			{
 				NET_Complete("--> Split packet [uncompressed] %i/%i, size %i, dest %s\n",
-					nPacketNumber, nPacketCount, size, len, adr.ToString());
+					nPacketNumber, nPacketCount, size, adr.ToString());
 			}
 		}
 	}
