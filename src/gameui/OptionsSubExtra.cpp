@@ -9,6 +9,9 @@
 #include "cvarslider.h"
 #include "LabeledCommandComboBox.h"
 #include "EngineInterface.h"
+#include "filesystem.h"
+#include "imageutils.h"
+#include <vgui_controls/Button.h>
 
 #include <KeyValues.h>
 #include <vgui/IScheme.h>
@@ -214,18 +217,135 @@ public:
 	{
 		SetPaintBackgroundEnabled( false );
 		SetMouseInputEnabled( false );
+		m_pShot = NULL;
+		m_nShotWide = m_nShotTall = 0;
+		m_nShotTime = 0;
+		m_flNextCheck = 0.0;
+		m_nTexture = -1;
+		m_nCropKey = -1;
+		m_nTexWide = m_nTexTall = 0;
+	}
+
+	~CExtraCrosshairPreview()
+	{
+		free( m_pShot );
+		if ( m_nTexture != -1 && surface() )
+			surface()->DestroyTextureID( m_nTexture );
+	}
+
+	// the shot of the map that crosshair_bg_shot (client) takes
+	static const char *ShotFile() { return "screenshots/crosshair_bg.jpg"; }
+
+	void ForgetShot()
+	{
+		free( m_pShot );
+		m_pShot = NULL;
+		m_nShotWide = m_nShotTall = 0;
+		m_nShotTime = 0;
+		m_nCropKey = -1;
+		m_flNextCheck = 0.0;
+	}
+
+	// reloads the shot when the file changes (checked once a second)
+	void CheckShot()
+	{
+		double now = Plat_FloatTime();
+		if ( now < m_flNextCheck )
+			return;
+		m_flNextCheck = now + 1.0;
+
+		long nTime = g_pFullFileSystem->FileExists( ShotFile(), "MOD" ) ? g_pFullFileSystem->GetFileTime( ShotFile(), "MOD" ) : 0;
+		if ( nTime == m_nShotTime )
+			return;
+		ForgetShot();
+		m_nShotTime = nTime;
+		m_flNextCheck = now + 1.0;
+		if ( !nTime )
+			return;
+
+		char szFull[MAX_PATH];
+		if ( !g_pFullFileSystem->RelativePathToFullPath( ShotFile(), "MOD", szFull, sizeof( szFull ) ) )
+			return;
+		int w = 0, h = 0;
+		ConversionErrorType err = CE_SUCCESS;
+		unsigned char *pRGBA = ImgUtl_ReadImageAsRGBA( szFull, w, h, err );
+		if ( !pRGBA || err != CE_SUCCESS || w <= 0 || h <= 0 )
+		{
+			free( pRGBA );
+			return;
+		}
+		m_pShot = pRGBA;
+		m_nShotWide = w;
+		m_nShotTall = h;
+	}
+
+	// Draws the middle of the shot at the size it has in the game: the part of the
+	// screen that is around the crosshair. Returns false without a shot.
+	bool DrawShot( int wide, int tall, int screenTall )
+	{
+		CheckShot();
+		if ( !m_pShot || screenTall <= 0 )
+			return false;
+
+		// pixels of the shot per pixel of this screen (the shot can be of another resolution)
+		float flScale = (float)m_nShotTall / screenTall;
+		int cropW = MIN( m_nShotWide, MAX( 1, RoundFloatToInt( wide * flScale ) ) );
+		int cropH = MIN( m_nShotTall, MAX( 1, RoundFloatToInt( tall * flScale ) ) );
+		// the texture holds at most TEX_WIDE x TEX_TALL pixels of the crop
+		int dstW = MIN( cropW, (int)TEX_WIDE );
+		int dstH = MIN( cropH, (int)TEX_TALL );
+
+		int nKey = ( cropW << 16 ) ^ cropH;
+		if ( m_nTexture == -1 )
+			m_nTexture = surface()->CreateNewTextureID( true );
+		if ( nKey != m_nCropKey )
+		{
+			// always the same (power of two) size: vgui keeps the size of the first upload
+			static unsigned char s_Buf[TEX_WIDE * TEX_TALL * 4];
+			memset( s_Buf, 0, sizeof( s_Buf ) );
+			int x0 = ( m_nShotWide - cropW ) / 2;
+			int y0 = ( m_nShotTall - cropH ) / 2;
+			for ( int y = 0; y < dstH; y++ )
+			{
+				int sy = y0 + (int)( (int64)y * cropH / dstH );
+				for ( int x = 0; x < dstW; x++ )
+				{
+					int sx = x0 + (int)( (int64)x * cropW / dstW );
+					const unsigned char *src = m_pShot + ( (size_t)sy * m_nShotWide + sx ) * 4;
+					unsigned char *dst = s_Buf + ( (size_t)y * TEX_WIDE + x ) * 4;
+					dst[0] = src[0];
+					dst[1] = src[1];
+					dst[2] = src[2];
+					dst[3] = 255;
+				}
+			}
+			surface()->DrawSetTextureRGBA( m_nTexture, s_Buf, TEX_WIDE, TEX_TALL, false, true );
+			m_nCropKey = nKey;
+			m_nTexWide = dstW;
+			m_nTexTall = dstH;
+		}
+
+		surface()->DrawSetColor( 255, 255, 255, 255 );
+		surface()->DrawSetTexture( m_nTexture );
+		surface()->DrawTexturedSubRect( 0, 0, wide, tall, 0.0f, 0.0f, (float)m_nTexWide / TEX_WIDE, (float)m_nTexTall / TEX_TALL );
+		return true;
 	}
 
 	virtual void Paint()
 	{
 		int wide, tall;
 		GetSize( wide, tall );
+		int screenWide0, screenTall0;
+		surface()->GetScreenSize( screenWide0, screenTall0 );
 
-		// two backgrounds, so both a light and a dark crosshair can be judged
-		surface()->DrawSetColor( 32, 34, 36, 255 );
-		surface()->DrawFilledRect( 0, 0, wide / 2, tall );
-		surface()->DrawSetColor( 150, 160, 150, 255 );
-		surface()->DrawFilledRect( wide / 2, 0, wide, tall );
+		if ( !DrawShot( wide, tall, screenTall0 ) )
+		{
+			// two backgrounds, so both a light and a dark crosshair can be judged
+			surface()->DrawSetColor( 32, 34, 36, 255 );
+			surface()->DrawFilledRect( 0, 0, wide / 2, tall );
+			surface()->DrawSetColor( 150, 160, 150, 255 );
+			surface()->DrawFilledRect( wide / 2, 0, wide, tall );
+		}
 		surface()->DrawSetColor( 90, 90, 90, 255 );
 		surface()->DrawOutlinedRect( 0, 0, wide, tall );
 
@@ -315,7 +435,15 @@ public:
 	}
 
 private:
+	enum { TEX_WIDE = 1024, TEX_TALL = 256 };
 	COptionsSubExtra *m_pPage;
+	unsigned char *m_pShot;		// RGBA
+	int m_nShotWide, m_nShotTall;
+	long m_nShotTime;
+	double m_flNextCheck;
+	int m_nTexture;
+	int m_nCropKey;
+	int m_nTexWide, m_nTexTall;
 };
 
 COptionsSubExtra::COptionsSubExtra( vgui::Panel *parent ) : PropertyPage( parent, NULL )
@@ -357,6 +485,8 @@ COptionsSubExtra::COptionsSubExtra( vgui::Panel *parent ) : PropertyPage( parent
 	m_pXhairPreview = new CExtraCrosshairPreview( this, "XhairPreview" );
 	m_pXhairPreviewCaption = new Label( this, "XhairPreviewCaption", EXTRA_STR_XH_PREVIEW );
 	g_pVGuiLocalize->ConvertANSIToUnicode( EXTRA_STR_XH_PREVIEW, m_wszXhairPreview, sizeof( m_wszXhairPreview ) );
+	m_pXhairShot = new Button( this, "XhairShot", EXTRA_STR_XH_SHOT, this, "XhairShot" );
+	m_pXhairShotClear = new Button( this, "XhairShotClear", EXTRA_STR_XH_SHOT_CLEAR, this, "XhairShotClear" );
 
 	m_pXhairColorCaption = new Label( this, "XhairColorCaption", EXTRA_STR_XH_COLOR );
 	g_pVGuiLocalize->ConvertANSIToUnicode( EXTRA_STR_XH_COLOR, m_wszXhairColor, sizeof( m_wszXhairColor ) );
@@ -611,6 +741,17 @@ int COptionsSubExtra::LayoutContent( int x, int yOffset, int wide )
 		h = ExtraApplyWrapped( m_pXhairPreviewCaption, m_wszXhairPreview, wide );
 		m_pXhairPreviewCaption->SetBounds( x, y - yOffset, wide, h + 2 );
 		y += h + 2 + rowGap;
+
+		// the two buttons side by side, sized to their text
+		int buttonTall = sl.fontTall + 8;
+		int w1, w2, t;
+		m_pXhairShot->GetContentSize( w1, t );
+		m_pXhairShotClear->GetContentSize( w2, t );
+		w1 += 16;
+		w2 += 16;
+		m_pXhairShot->SetBounds( x, y - yOffset, w1, buttonTall );
+		m_pXhairShotClear->SetBounds( x + w1 + 8, y - yOffset, w2, buttonTall );
+		y += buttonTall + rowGap;
 	}
 
 	y += LayoutCombo( m_pXhairColorCaption, m_wszXhairColor, m_pXhairColor, sl, x, y, yOffset, wide );
@@ -730,6 +871,35 @@ void COptionsSubExtra::UpdateValueLabels()
 		Q_snprintf( buf, sizeof( buf ), s_Sliders[i].fmt, m_pSlider[i]->GetSliderValue() );
 		m_pSliderValue[i]->SetText( buf );
 	}
+}
+
+void COptionsSubExtra::OnCommand( const char *command )
+{
+	if ( !Q_stricmp( command, "XhairShot" ) )
+	{
+		// the client hides the HUD and takes the shot once the menu is closed
+		engine->ClientCmd_Unrestricted( "crosshair_bg_shot\ngameui_hide\n" );
+		return;
+	}
+	if ( !Q_stricmp( command, "XhairShotClear" ) )
+	{
+		g_pFullFileSystem->RemoveFile( CExtraCrosshairPreview::ShotFile(), "MOD" );
+		m_pXhairPreview->ForgetShot();
+		m_pXhairPreview->Repaint();
+		return;
+	}
+	BaseClass::OnCommand( command );
+}
+
+void COptionsSubExtra::OnThink()
+{
+	BaseClass::OnThink();
+	// a shot of the map needs a map
+	bool bInGame = engine->IsInGame() && !engine->IsLevelMainMenuBackground();
+	if ( m_pXhairShot->IsEnabled() != bInGame )
+		m_pXhairShot->SetEnabled( bInGame );
+	// the preview checks the file once a second
+	m_pXhairPreview->Repaint();
 }
 
 void COptionsSubExtra::OnResetData()

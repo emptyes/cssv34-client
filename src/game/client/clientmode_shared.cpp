@@ -584,15 +584,69 @@ void ClientModeShared::PostRenderVGui()
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+//-----------------------------------------------------------------------------
+// crosshair_bg_shot: a screenshot of the map without the HUD and the crosshair,
+// screenshots/crosshair_bg.jpg, that the crosshair preview in Options > Extra shows
+// behind the crosshair. Waits until the menu and the console are closed.
+//-----------------------------------------------------------------------------
+enum { BGSHOT_NONE, BGSHOT_WAITING, BGSHOT_HIDING };
+static int s_nBgShotState = BGSHOT_NONE;
+static int s_nBgShotFrame = 0;
+
+CON_COMMAND( crosshair_bg_shot, "Takes a screenshot of the map without the HUD (screenshots/crosshair_bg.jpg) for the crosshair preview in the options, once the menu and the console are closed" )
+{
+	if ( !engine->IsInGame() )
+	{
+		Msg( "crosshair_bg_shot: join a map first\n" );
+		return;
+	}
+	s_nBgShotState = BGSHOT_WAITING;
+	s_nBgShotFrame = 0;
+	Msg( "crosshair_bg_shot: the screenshot is taken when the menu and the console are closed\n" );
+}
+
+// true while the HUD is hidden for the shot
+static bool UpdateCrosshairBgShot()
+{
+	if ( s_nBgShotState == BGSHOT_NONE )
+		return false;
+	if ( !engine->IsInGame() )
+	{
+		s_nBgShotState = BGSHOT_NONE;
+		return false;
+	}
+	if ( s_nBgShotState == BGSHOT_WAITING )
+	{
+		if ( enginevgui->IsGameUIVisible() || engine->Con_IsVisible() )
+			return false;
+		s_nBgShotState = BGSHOT_HIDING;
+		s_nBgShotFrame = 0;
+	}
+
+	// the HUD is hidden from this frame on; the command runs at the start of a later
+	// frame and the shot is read when that frame is presented
+	++s_nBgShotFrame;
+	if ( s_nBgShotFrame == 3 )
+		engine->ClientCmd_Unrestricted( "__screenshot_internal crosshair_bg\n" );
+	else if ( s_nBgShotFrame >= 10 )
+	{
+		s_nBgShotState = BGSHOT_NONE;
+		Msg( "crosshair_bg_shot: saved screenshots/crosshair_bg.jpg\n" );
+		return false;
+	}
+	return true;
+}
+
 void ClientModeShared::Update()
 {
 #if defined( REPLAY_ENABLED )
 	UpdateReplayMessages();
 #endif
 
-	if ( m_pViewport->IsVisible() != cl_drawhud.GetBool() )
+	bool bDrawHud = cl_drawhud.GetBool() && !UpdateCrosshairBgShot();
+	if ( m_pViewport->IsVisible() != bDrawHud )
 	{
-		m_pViewport->SetVisible( cl_drawhud.GetBool() );
+		m_pViewport->SetVisible( bDrawHud );
 	}
 
 	UpdateRumbleEffects();
