@@ -675,6 +675,27 @@ float g_flPixelOffsetY = 0.5f;
 
 bool g_bCheckedCommandLine = false;
 
+//-----------------------------------------------------------------------------
+// -vgui_surface_debug: counts what the surface draws and writes a summary to the console
+// (console.log with -condebug) for the first frames and then every 120 painted frames.
+// Made to find why the interface isn't drawn in some builds; does nothing without the option.
+//-----------------------------------------------------------------------------
+struct SurfaceDebug_t
+{
+	int nFrames, nLogs;
+	int nFilled, nFilledClipped, nTextured, nTexturedClipped, nAlphaZero;
+	int nQuads, nNoMesh, nChars, nCharsClipped, nTextFlushes;
+	bool bQuadSampled;
+};
+static SurfaceDebug_t g_SurfDbg;
+static int g_nSurfDbgEnabled = -1;
+static bool SurfDbg()
+{
+	if ( g_nSurfDbgEnabled < 0 )
+		g_nSurfDbgEnabled = CommandLine()->FindParm( "-vgui_surface_debug" ) ? 1 : 0;
+	return g_nSurfDbgEnabled > 0;
+}
+
 extern void ___stop___( void );
 void CMatSystemSurface::StartDrawing( void )
 {
@@ -1055,6 +1076,22 @@ void CMatSystemSurface::DrawQuad( const vgui::Vertex_t &ul, const vgui::Vertex_t
 	
 	Assert( !m_bIn3DPaintMode );
 
+	if ( SurfDbg() )
+	{
+		if ( !m_pMesh )
+			g_SurfDbg.nNoMesh++;
+		else
+			g_SurfDbg.nQuads++;
+		if ( m_pMesh && !g_SurfDbg.bQuadSampled )
+		{
+			g_SurfDbg.bQuadSampled = true;
+			Msg( "[surfdbg] quad (%.1f %.1f)-(%.1f %.1f) z %.3f tc (%.3f %.3f)-(%.3f %.3f) color %d %d %d %d\n",
+				ul.m_Position.x, ul.m_Position.y, lr.m_Position.x, lr.m_Position.y, m_flZPos,
+				ul.m_TexCoord.x, ul.m_TexCoord.y, lr.m_TexCoord.x, lr.m_TexCoord.y,
+				pColor[0], pColor[1], pColor[2], pColor[3] );
+		}
+	}
+
 	if ( !m_pMesh )
 		return;
 
@@ -1184,6 +1221,14 @@ void CMatSystemSurface::DrawFilledRect( int x0, int y0, int x1, int y1 )
 
 	Assert( g_bInDrawing );
 
+	if ( SurfDbg() )
+	{
+		if ( m_DrawColor[3] == 0 )
+			g_SurfDbg.nAlphaZero++;
+		else
+			g_SurfDbg.nFilled++;
+	}
+
 	// Don't even bother drawing fully transparent junk
 	if( m_DrawColor[3]!=0 )
 	{
@@ -1194,7 +1239,11 @@ void CMatSystemSurface::DrawFilledRect( int x0, int y0, int x1, int y1 )
 
 		// Fully clipped?
 		if ( !ClipRect(rect[0], rect[1], &clippedRect[0], &clippedRect[1]) )
-			return;	
+		{
+			if ( SurfDbg() )
+				g_SurfDbg.nFilledClipped++;
+			return;
+		}
 		
 		InternalSetMaterial();
 		DrawQuad( clippedRect[0], clippedRect[1], m_DrawColor );
@@ -1613,6 +1662,14 @@ void CMatSystemSurface::DrawTexturedRect( int x0, int y0, int x1, int y1 )
 
 	Assert( g_bInDrawing );
 
+	if ( SurfDbg() )
+	{
+		if ( m_DrawColor[3] == 0 )
+			g_SurfDbg.nAlphaZero++;
+		else
+			g_SurfDbg.nTextured++;
+	}
+
 	// Don't even bother drawing fully transparent junk
 	if( m_DrawColor[3] == 0 )
 		return;
@@ -1627,7 +1684,11 @@ void CMatSystemSurface::DrawTexturedRect( int x0, int y0, int x1, int y1 )
 
 	// Fully clipped?
 	if ( !ClipRect(rect[0], rect[1], &clippedRect[0], &clippedRect[1]) )
-		return;	
+	{
+		if ( SurfDbg() )
+			g_SurfDbg.nTexturedClipped++;
+		return;
+	}
 
 	IMaterial *pMaterial = TextureDictionary()->GetTextureMaterial(m_iBoundTexture);
 	InternalSetMaterial( pMaterial );
@@ -2152,6 +2213,8 @@ void CMatSystemSurface::DrawSetTextFont(HFont font)
 //-----------------------------------------------------------------------------
 void CMatSystemSurface::DrawFlushText()
 {
+	if ( SurfDbg() && m_nBatchedCharVertCount > 0 )
+		g_SurfDbg.nTextFlushes++;
 	if ( !m_nBatchedCharVertCount )
 		return;
 
@@ -2349,9 +2412,14 @@ void CMatSystemSurface::DrawRenderCharInternal( const CharRenderInfo& info )
 		if ( !ClipRect( clip[0], clip[1], &info.verts[0], &info.verts[1] ) )
 		{
 			// Fully clipped
+			if ( SurfDbg() )
+				g_SurfDbg.nCharsClipped++;
 			return;	
 		}
 	}
+
+	if ( SurfDbg() )
+		g_SurfDbg.nChars++;
 
 	m_nBatchedCharVertCount += 2;
 
@@ -3303,8 +3371,44 @@ void CMatSystemSurface::PaintTraverseEx(VPANEL panel, bool paintPopups /*= false
 		// Reset stencil to normal state
 		pRenderContext->SetStencilEnable( false );
 
+		if ( SurfDbg() )
+		{
+			SurfaceDebugFrame( panel );
+		}
+
 		FinishDrawing();
 	}
+}
+
+void CMatSystemSurface::SurfaceDebugFrame( VPANEL panel )
+{
+	SurfaceDebug_t &d = g_SurfDbg;
+	d.nFrames++;
+	if ( d.nLogs < 40 && ( d.nFrames <= 5 || d.nFrames % 120 == 0 ) )
+	{
+		d.nLogs++;
+		int sl, st, sr, sb;
+		bool bScissor;
+		GetScissorRect( sl, st, sr, sb, bScissor );
+		int pw = 0, ph = 0;
+		ipanel()->GetSize( panel, pw, ph );
+		int vx, vy, vw, vh;
+		CMatRenderContextPtr pRenderContext( g_pMaterialSystem );
+		pRenderContext->GetViewport( vx, vy, vw, vh );
+		Msg( "[surfdbg] frame %d: panel %s %dx%d visible %d popups %d, viewport %d %d %dx%d, extents %d %d %d %d, "
+			"scissor %d (%d %d %d %d), translate %d %d, alpha mult %.3f, pixel offset %.2f %.2f, white %p\n",
+			d.nFrames, ipanel()->GetName( panel ), pw, ph, ipanel()->IsVisible( panel ) ? 1 : 0, GetPopupCount(),
+			vx, vy, vw, vh, m_pSurfaceExtents[0], m_pSurfaceExtents[1], m_pSurfaceExtents[2], m_pSurfaceExtents[3],
+			bScissor ? 1 : 0, sl, st, sr, sb, m_nTranslateX, m_nTranslateY, m_flAlphaMultiplier,
+			g_flPixelOffsetX, g_flPixelOffsetY, (IMaterial *)m_pWhite );
+		Msg( "[surfdbg]   filled %d (clipped %d), textured %d (clipped %d), alpha 0: %d, quads %d, no mesh %d, "
+			"chars %d (clipped %d), text flushes %d\n",
+			d.nFilled, d.nFilledClipped, d.nTextured, d.nTexturedClipped, d.nAlphaZero, d.nQuads, d.nNoMesh,
+			d.nChars, d.nCharsClipped, d.nTextFlushes );
+		d.bQuadSampled = false;
+	}
+	d.nFilled = d.nFilledClipped = d.nTextured = d.nTexturedClipped = d.nAlphaZero = 0;
+	d.nQuads = d.nNoMesh = d.nChars = d.nCharsClipped = d.nTextFlushes = 0;
 }
 
 //-----------------------------------------------------------------------------

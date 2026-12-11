@@ -174,7 +174,8 @@ jobs:
           7z x -y -opgo_counts src\pgo\pgc.7z | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "7z pgc failed" }
           foreach ($pgd in Get-ChildItem pgo_merged -Recurse -Filter *.pgd) {
-            if ($exclude -contains $pgd.BaseName) {
+            # an explicit pgo_modules list overrides exclude.txt (used to test an excluded module)
+            if ($only.Count -eq 0 -and $exclude -contains $pgd.BaseName) {
               Write-Host "PGO: $($pgd.Name) excluded (src/pgo/exclude.txt), built without a profile"
               Remove-Item $pgd.FullName
               continue
