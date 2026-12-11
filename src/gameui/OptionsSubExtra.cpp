@@ -41,6 +41,8 @@ static const ExtraSliderDef_t s_Sliders[] =
 	{ EXTRA_STR_SIZE,  "cl_radar_size",       0.5f,  2.5f,   "%.2f" },
 	{ EXTRA_STR_ICON,  "cl_radar_icon_scale", 0.3f,  3.0f,   "%.2f" },
 	{ EXTRA_STR_ALPHA, "cl_radaralpha",       0.0f,  255.0f, "%.0f" },
+	{ EXTRA_STR_RADAR_X, "cl_radar_offset_x", 0.0f,  100.0f, "%.0f" },
+	{ EXTRA_STR_RADAR_Y, "cl_radar_offset_y", 0.0f,  100.0f, "%.0f" },
 	// crosshair (client.dll cvars, see weapon_csbase.cpp)
 	{ EXTRA_STR_XH_SIZE,  "cl_crosshairsize",      0.0f,  15.0f, "%.1f" },
 	{ EXTRA_STR_XH_THICK, "cl_crosshairthickness", 0.1f,  3.0f,  "%.1f" },
@@ -72,6 +74,20 @@ static const ExtraCheckDef_t s_XhairChecks[] =
 	{ EXTRA_STR_XH_OUTLINE, "cl_crosshair_drawoutline" },
 	{ EXTRA_STR_XH_T,       "cl_crosshair_t" },
 	{ EXTRA_STR_XH_DOT,     "cl_crosshairdot" },
+};
+
+// HUD element switches, see s_HudUserSwitches in client hud_redraw.cpp
+static const ExtraCheckDef_t s_HudChecks[] =
+{
+	{ EXTRA_STR_HUD_HEALTH, "cl_hud_health" },
+	{ EXTRA_STR_HUD_ARMOR, "cl_hud_armor" },
+	{ EXTRA_STR_HUD_AMMO, "cl_hud_ammo" },
+	{ EXTRA_STR_HUD_MONEY, "cl_hud_money" },
+	{ EXTRA_STR_HUD_TIMER, "cl_hud_timer" },
+	{ EXTRA_STR_HUD_DEATHNOTICE, "cl_hud_deathnotice" },
+	{ EXTRA_STR_HUD_ICONS, "cl_hud_icons" },
+	{ EXTRA_STR_HUD_PICKUPS, "cl_hud_pickups" },
+	{ EXTRA_STR_HUD_DAMAGE, "cl_hud_damageindicator" },
 };
 
 //-----------------------------------------------------------------------------
@@ -352,6 +368,17 @@ COptionsSubExtra::COptionsSubExtra( vgui::Panel *parent ) : PropertyPage( parent
 	m_pXhairMode = new CLabeledCommandComboBox( this, "XhairMode" );
 	InitCombo( m_pXhairMode, "cl_dynamiccrosshair", s_XhairModeNames, ARRAYSIZE( s_XhairModeNames ) );
 
+	m_pHudHeader = new Label( this, "HudHeader", EXTRA_STR_HUD );
+	g_pVGuiLocalize->ConvertANSIToUnicode( EXTRA_STR_HUD, m_wszHudHeader, sizeof( m_wszHudHeader ) );
+	COMPILE_TIME_ASSERT( ARRAYSIZE( s_HudChecks ) == NUM_HUD_CHECKS );
+	for ( int i = 0; i < NUM_HUD_CHECKS; i++ )
+	{
+		char name[32];
+		Q_snprintf( name, sizeof( name ), "HudCheck%d", i );
+		m_pHudCheck[i] = new CCvarToggleCheckButton( this, name, s_HudChecks[i].caption, s_HudChecks[i].cvar );
+		g_pVGuiLocalize->ConvertANSIToUnicode( s_HudChecks[i].caption, m_wszHudCheck[i], sizeof( m_wszHudCheck[i] ) );
+	}
+
 	// MOTD: cl_disablehtmlmotd lives in client.dll, the check box shows its inverse
 	m_pMotdHeader = new Label( this, "MotdHeader", EXTRA_STR_MOTD );
 	m_pMotdHTML = new CheckButton( this, "MotdHTML", EXTRA_STR_MOTD_HTML );
@@ -596,8 +623,17 @@ int COptionsSubExtra::LayoutContent( int x, int yOffset, int wide )
 	for ( int i = NUM_RADAR_SLIDERS; i < NUM_SLIDERS; i++ )
 		y += LayoutSlider( i, sl, x, y, yOffset, wide );
 
-	// --- MOTD ---
+	// --- HUD ---
 	y += sectionGap - rowGap;
+	h = ExtraApplyWrapped( m_pHudHeader, m_wszHudHeader, wide );
+	m_pHudHeader->SetBounds( x, y - yOffset, wide, h + 2 );
+	y += h + 2 + rowGap;
+
+	for ( int i = 0; i < NUM_HUD_CHECKS; i++ )
+		y += LayoutCheckButton( m_pHudCheck[i], m_wszHudCheck[i], x, y - yOffset, wide );
+
+	// --- MOTD ---
+	y += sectionGap;
 	h = ExtraApplyWrapped( m_pMotdHeader, m_wszMotdHeader, wide );
 	m_pMotdHeader->SetBounds( x, y - yOffset, wide, h + 2 );
 	y += h + 2 + rowGap;
@@ -709,6 +745,8 @@ void COptionsSubExtra::OnResetData()
 		ConVarRef cl_dynamiccrosshair( "cl_dynamiccrosshair", true );
 		m_pXhairMode->SetInitialItem( clamp( cl_dynamiccrosshair.IsValid() ? cl_dynamiccrosshair.GetInt() : 1, 0, m_pXhairMode->GetCommandCount() - 1 ) );
 	}
+	for ( int i = 0; i < NUM_HUD_CHECKS; i++ )
+		m_pHudCheck[i]->Reset();
 	m_pShowClientMod->Reset();
 	m_pSmokeV34->Reset();
 
@@ -734,6 +772,8 @@ void COptionsSubExtra::OnApplyChanges()
 		m_pXhairCheck[i]->ApplyChanges();
 	m_pXhairColor->ApplyChanges();
 	m_pXhairMode->ApplyChanges();
+	for ( int i = 0; i < NUM_HUD_CHECKS; i++ )
+		m_pHudCheck[i]->ApplyChanges();
 	m_pShowClientMod->ApplyChanges();
 	m_pSmokeV34->ApplyChanges();
 

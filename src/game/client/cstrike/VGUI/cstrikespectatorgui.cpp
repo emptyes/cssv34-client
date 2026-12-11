@@ -44,6 +44,8 @@ static void RadarSettingsChanged( IConVar *var, const char *pOldValue, float flO
 ConVar cl_radar_scale( "cl_radar_scale", "1.0", FCVAR_ARCHIVE, "Radar view distance: >1 shows more of the map, <1 zooms in", true, 0.25f, true, 4.0f, RadarSettingsChanged );
 ConVar cl_radar_size( "cl_radar_size", "1.0", FCVAR_ARCHIVE, "Radar size on screen (multiplier)", true, 0.5f, true, 2.5f, RadarSettingsChanged );
 ConVar cl_radar_icon_scale( "cl_radar_icon_scale", "1.0", FCVAR_ARCHIVE, "Radar icon size (multiplier)", true, 0.3f, true, 3.0f, RadarSettingsChanged );
+ConVar cl_radar_offset_x( "cl_radar_offset_x", "0", FCVAR_ARCHIVE, "Moves the radar right from its HUD layout position, in percent of the screen width (kept on screen)", true, 0.0f, true, 100.0f, RadarSettingsChanged );
+ConVar cl_radar_offset_y( "cl_radar_offset_y", "0", FCVAR_ARCHIVE, "Moves the radar down from its HUD layout position, in percent of the screen height (kept on screen)", true, 0.0f, true, 100.0f, RadarSettingsChanged );
 
 void PreferredOverviewModeChanged( IConVar *pConVar, const char *oldString, float flOldValue )
 {
@@ -2033,6 +2035,20 @@ void CCSMapOverview::UpdateSizeAndPosition()
 			w = (int)( w * cl_radar_size.GetFloat() );
 			m_vSize.x = w;
 			m_vSize.y = w;// Intentionally not 't'.  We need to enforce square-ness to prevent people from seeing more of the map by fiddling their HudLayout
+
+			// user offset, clamped so the whole radar stays on screen
+			int screenWide, screenTall;
+			vgui::surface()->GetScreenSize( screenWide, screenTall );
+			if ( cl_radar_offset_x.GetFloat() > 0.0f )
+			{
+				m_vPosition.x += (int)( screenWide * cl_radar_offset_x.GetFloat() / 100.0f );
+				m_vPosition.x = MIN( m_vPosition.x, screenWide - (int)m_vSize.x );
+			}
+			if ( cl_radar_offset_y.GetFloat() > 0.0f )
+			{
+				m_vPosition.y += (int)( screenTall * cl_radar_offset_y.GetFloat() / 100.0f );
+				m_vPosition.y = MIN( m_vPosition.y, screenTall - (int)m_vSize.y );
+			}
 			break;
 		}
 

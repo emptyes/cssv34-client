@@ -43,6 +43,56 @@ static void FovChanged_Callback( IConVar *pConVar, const char *pOldString, float
 static ConVar fov_watcher( "_fov", "0", 0, "Automates fov command to server.", FovChanged_Callback );
 
 //-----------------------------------------------------------------------------
+// User switches for single HUD elements (Options > Extra > HUD)
+//-----------------------------------------------------------------------------
+static ConVar cl_hud_health( "cl_hud_health", "1", FCVAR_ARCHIVE, "Show health on the HUD" );
+static ConVar cl_hud_armor( "cl_hud_armor", "1", FCVAR_ARCHIVE, "Show armor on the HUD" );
+static ConVar cl_hud_ammo( "cl_hud_ammo", "1", FCVAR_ARCHIVE, "Show ammo on the HUD" );
+static ConVar cl_hud_money( "cl_hud_money", "1", FCVAR_ARCHIVE, "Show money on the HUD" );
+static ConVar cl_hud_timer( "cl_hud_timer", "1", FCVAR_ARCHIVE, "Show the round timer on the HUD" );
+static ConVar cl_hud_deathnotice( "cl_hud_deathnotice", "1", FCVAR_ARCHIVE, "Show the kill feed" );
+static ConVar cl_hud_icons( "cl_hud_icons", "1", FCVAR_ARCHIVE, "Show buy zone, bomb, defuse kit and bomb target icons" );
+static ConVar cl_hud_pickups( "cl_hud_pickups", "1", FCVAR_ARCHIVE, "Show picked up weapons and ammo" );
+static ConVar cl_hud_damageindicator( "cl_hud_damageindicator", "1", FCVAR_ARCHIVE, "Show where damage comes from" );
+
+struct HudUserSwitch_t
+{
+	const char *pszElement;
+	ConVar *pVar;
+};
+
+static const HudUserSwitch_t s_HudUserSwitches[] =
+{
+	{ "CHudHealth", &cl_hud_health },
+	{ "CHudArmor", &cl_hud_armor },
+	{ "CHudAmmo", &cl_hud_ammo },
+	{ "CHudAccount", &cl_hud_money },
+	{ "HudAccount", &cl_hud_money },
+	{ "CHudRoundTimer", &cl_hud_timer },
+	{ "CHudDeathNotice", &cl_hud_deathnotice },
+	{ "CHudShoppingCart", &cl_hud_icons },
+	{ "CHudScenarioIcon", &cl_hud_icons },
+	{ "CHudDefuser", &cl_hud_icons },
+	{ "CHudC4", &cl_hud_icons },
+	{ "CHudHistoryResource", &cl_hud_pickups },
+	{ "CHudDamageIndicator", &cl_hud_damageindicator },
+};
+
+// Switch of each element in CHud::m_HudList, matched by name once per list change
+static ConVar *GetHudUserSwitch( CHudElement *pElement )
+{
+	const char *pszName = pElement->GetName();
+	if ( !pszName )
+		return NULL;
+	for ( int i = 0; i < ARRAYSIZE( s_HudUserSwitches ); i++ )
+	{
+		if ( !V_stricmp( pszName, s_HudUserSwitches[i].pszElement ) )
+			return s_HudUserSwitches[i].pVar;
+	}
+	return NULL;
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: Think
 //-----------------------------------------------------------------------------
 void CHud::Think(void)
@@ -53,11 +103,26 @@ void CHud::Think(void)
 	const bool bPlayingReplay = g_pEngineClientReplay && g_pEngineClientReplay->IsPlayingReplayDemo();
 #endif
 
+	static CUtlVector< CHudElement * > s_SwitchElements;
+	static CUtlVector< ConVar * > s_Switches;
+	bool bListChanged = s_SwitchElements.Count() != m_HudList.Count();
+	for ( int i = 0; !bListChanged && i < m_HudList.Count(); i++ )
+		bListChanged = s_SwitchElements[i] != m_HudList[i];
+	if ( bListChanged )
+	{
+		s_SwitchElements.CopyArray( m_HudList.Base(), m_HudList.Count() );
+		s_Switches.SetCount( m_HudList.Count() );
+		for ( int i = 0; i < m_HudList.Count(); i++ )
+			s_Switches[i] = GetHudUserSwitch( m_HudList[i] );
+	}
+
 	// Determine the visibility of all hud elements
 	for ( int i = 0; i < m_HudList.Size(); i++ )
 	{
 		// Visible?
 		bool visible = m_HudList[i]->ShouldDraw();
+		if ( visible && s_Switches[i] && !s_Switches[i]->GetBool() )
+			visible = false;
 
 #if defined( REPLAY_ENABLED )
 		visible = visible && !bPlayingReplay;
