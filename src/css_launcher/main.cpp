@@ -85,7 +85,7 @@ struct LauncherSettings_t
 	bool	bHighPriority;
 	bool	bCloseOnLaunch;
 	bool	bRmlUi;
-	bool	bFlipEx;				// -flipex: flip model presentation in windowed modes
+	bool	bFlipEx;				// flip model presentation in windowed modes (on by default, -noflipex)
 	bool	bDXVK;					// -dxvk: Direct3D 9 on Vulkan from bin\dxvk
 	char	szConnect[128];
 	char	szExtraArgs[512];
@@ -251,7 +251,7 @@ static void LoadSettings()
 	s.bHighPriority = ReadIniInt( "HighPriority", 0 ) != 0;
 	s.bCloseOnLaunch = ReadIniInt( "CloseOnLaunch", 1 ) != 0;
 	s.bRmlUi = ReadIniInt( "RmlUi", 0 ) != 0;
-	s.bFlipEx = ReadIniInt( "FlipEx", 0 ) != 0;
+	s.bFlipEx = ReadIniInt( "FlipEx", 1 ) != 0;
 	s.bDXVK = ReadIniInt( "DXVK", 0 ) != 0;
 
 	ReadIniString( "Connect", "", s.szConnect, sizeof( s.szConnect ) );
@@ -362,8 +362,9 @@ static void BuildGameArgs( char *pOut, int nOutSize )
 		SafeStrCat( pOut, " -rmlui", nOutSize );
 
 	// only matters for a window: exclusive fullscreen already flips
-	if ( s.bFlipEx && s.nWindowMode != WINDOWMODE_FULLSCREEN )
-		SafeStrCat( pOut, " -flipex", nOutSize );
+	// the game uses the flip model in a window by default; exclusive fullscreen already flips
+	if ( !s.bFlipEx && s.nWindowMode != WINDOWMODE_FULLSCREEN )
+		SafeStrCat( pOut, " -noflipex", nOutSize );
 
 	if ( s.bDXVK )
 		SafeStrCat( pOut, " -dxvk", nOutSize );

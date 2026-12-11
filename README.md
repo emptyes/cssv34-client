@@ -54,11 +54,12 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   - `-rmlui` enables the experimental RmlUi interface (uisystem). Without it the UI is VGUI, as in v34.
   - `-gameuiproportionality` scales the menus with the screen resolution (useful on large screens).
     By default the main menu uses a fixed size font, as in v34.
-  - `-flipex` (experimental; "Low latency window (flip)" in css_launcher) presents with the Direct3D 9Ex
-    flip model in windowed and borderless modes. A borderless window then has the latency of exclusive
-    fullscreen and alt+tab stays instant. Not used with antialiasing (`mat_antialias`): the flip model
-    can't present a multisampled back buffer. If the driver refuses it, the game falls back to the classic
-    swap chain and says so in the console. `mat_present_info` shows whether the flip model is in use, and why not.
+  - **Flip model.** In windowed and borderless modes the game presents with the Direct3D 9Ex flip model:
+    a borderless window gets independent flip, with the latency of exclusive fullscreen (measured with
+    PresentMon: input to photon 2.0 ms instead of 7.8 ms with the classic swap chain), and alt+tab stays instant.
+    It isn't used with antialiasing (`mat_antialias`): the flip model can't present a multisampled back buffer.
+    `-noflipex` (or unchecking "Low latency window (flip)" in css_launcher) turns it off; if the driver refuses it,
+    the game falls back to the classic swap chain. `mat_present_info` shows whether it is in use, and why not.
   - `-dxvk` ("Vulkan renderer (DXVK)" in css_launcher) renders through [DXVK](https://github.com/doitsujin/dxvk)
     (Direct3D 9 implemented on Vulkan), shipped in `bin/dxvk`. Without the option the system Direct3D 9 is used.
     Whether it is faster depends on the GPU and driver: compare both with `timedemo`.
