@@ -3,7 +3,7 @@
 # nillerusr
 
 from __future__ import print_function
-from waflib import Logs, Context, Configure
+from waflib import Logs, Context, Configure, TaskGen
 import sys
 import os
 
@@ -345,6 +345,12 @@ def options(opt):
 	grp.add_option('--enable-tracy', action = 'store_true', dest = 'TRACY', default = False,
 		help = 'profiling build: send the engine profiling zones to the Tracy profiler [default: %default]')
 
+	grp.add_option('--pgo', action = 'store', dest = 'PGO', default = '',
+		help = 'MSVC profile-guided optimization: "gen" links instrumented binaries, "use" optimizes with the profiles from --pgo-dir [default: off]')
+
+	grp.add_option('--pgo-dir', action = 'store', dest = 'PGO_DIR', default = '',
+		help = 'directory with the .pgd profiles for --pgo=use, laid out like the build directory')
+
 	grp.add_option('--sanitize', action = 'store', dest = 'SANITIZE', default = '',
 		help = 'build with sanitizers [default: %default]')
 
@@ -642,6 +648,19 @@ def configure(conf):
 			conf.env.append_unique('DEFINES', ['TRACY_IMPORTS'])
 		conf.env.append_unique('INCLUDES', [os.path.abspath('thirdparty/tracy')])
 
+	if conf.options.PGO:
+		if conf.env.COMPILER_CC != 'msvc':
+			conf.fatal('--pgo needs MSVC')
+		if conf.options.PGO not in ('gen', 'use'):
+			conf.fatal('--pgo must be "gen" or "use"')
+		if not conf.options.LTO:
+			conf.fatal('--pgo needs --enable-lto (/GL, /LTCG)')
+		if conf.options.PGO == 'use' and not os.path.isdir(conf.options.PGO_DIR):
+			conf.fatal('--pgo=use needs --pgo-dir with the profiles')
+		conf.env.PGO = conf.options.PGO
+		conf.env.PGO_DIR = os.path.abspath(conf.options.PGO_DIR) if conf.options.PGO_DIR else ''
+		conf.msg('Profile-guided optimization', conf.env.PGO)
+
 	if conf.options.CCACHE:
 		conf.env.CC.insert(0, 'ccache')
 		conf.env.CXX.insert(0, 'ccache')
@@ -658,6 +677,28 @@ def configure(conf):
 	else:
 		print("building game")
 		conf.add_subproject(projects['game'])
+
+# MSVC PGO, per linked module. A profile is <module>.pgd next to the module's output in the
+# build directory, so the same relative path finds it in --pgo-dir. Modules without a profile
+# are linked as usual; functions changed since the profile was recorded fall back to the
+# normal optimization, so an old profile never breaks the build, it just helps less.
+@TaskGen.feature('cshlib', 'cxxshlib', 'cprogram', 'cxxprogram')
+@TaskGen.after_method('apply_link')
+def apply_pgo(self):
+	mode = self.env.PGO
+	link = getattr(self, 'link_task', None)
+	if not mode or not link:
+		return
+	out = link.outputs[0]
+	pgd = os.path.splitext(out.path_from(self.bld.bldnode))[0] + '.pgd'
+	if mode == 'gen':
+		link.env.append_value('LINKFLAGS', ['/GENPROFILE:PGD=' + os.path.join(self.bld.bldnode.abspath(), pgd)])
+	else:
+		path = os.path.join(self.env.PGO_DIR, pgd)
+		if os.path.isfile(path):
+			link.env.append_value('LINKFLAGS', ['/USEPROFILE:PGD=' + path, '/LTCG:STATUS'])
+		else:
+			Logs.warn('PGO: no profile for %s' % pgd)
 
 def build(bld):
 	os.environ["CCACHE_DIR"] = os.path.abspath('.ccache/'+bld.env.COMPILER_CC+'/'+bld.env.DEST_OS+'/'+bld.env.DEST_CPU)

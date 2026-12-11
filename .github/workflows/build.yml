@@ -9,6 +9,11 @@ on:
         description: 'Profiling build (Tracy profiler; never released)'
         type: boolean
         default: false
+      pgo:
+        description: 'PGO: optimize with src/pgo if it has profiles, instrument (build for recording a profile; never released) or off'
+        type: choice
+        options: [optimize, instrument, off]
+        default: optimize
 
 permissions:
   contents: read
@@ -134,16 +139,73 @@ jobs:
         $ssrc = (Get-ChildItem "$s\libspeex\*.c" | Where-Object { $_.Name -notlike 'test*' }).FullName
         Build-Lib 'speex' $ssrc @('/DHAVE_CONFIG_H', "/I$s\win32", "/I$s\include", "/I$s\libspeex")
 
+    # PGO profiles live in src/pgo, laid out like the build directory: <module>.pgd from an
+    # instrumented build plus the <module>!N.pgc counts recorded in the game. pgomgr merges the
+    # counts into a copy of the .pgd, and the build links the modules with it.
+    - name: Prepare PGO profiles
+      id: pgo
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $mode = '${{ inputs.pgo }}'
+        if (-not $mode) { $mode = 'optimize' }
+        if ('${{ inputs.tracy }}' -eq 'true') { $mode = 'off' }
+        if ($mode -eq 'optimize') {
+          $pgds = @(Get-ChildItem src\pgo -Recurse -Filter *.pgd -ErrorAction SilentlyContinue)
+          if ($pgds.Count -eq 0) {
+            Write-Host 'No PGO profiles in src/pgo: normal build'
+            $mode = 'off'
+          } else {
+            $vc = (Get-Command link.exe).Source | Split-Path
+            Copy-Item -Recurse src\pgo pgo_merged
+            foreach ($pgd in Get-ChildItem pgo_merged -Recurse -Filter *.pgd) {
+              $pgcs = @(Get-ChildItem $pgd.DirectoryName -Filter "$($pgd.BaseName)!*.pgc")
+              if ($pgcs.Count -eq 0) { Write-Host "PGO: no counts for $($pgd.Name)"; continue }
+              & "$vc\pgomgr.exe" /merge $pgcs.FullName $pgd.FullName | Out-Host
+              if ($LASTEXITCODE -ne 0) { throw "pgomgr failed for $($pgd.Name)" }
+            }
+          }
+        }
+        "mode=$mode" >> $env:GITHUB_OUTPUT
+        Write-Host "PGO mode: $mode"
+
     - name: Build windows-amd64 (release)
       shell: pwsh
       run: |
         cd src
         $extra = @()
         if ('${{ inputs.tracy }}' -eq 'true') { $extra += '--enable-tracy' }
+        switch ('${{ steps.pgo.outputs.mode }}') {
+          'instrument' { $extra += '--pgo=gen' }
+          'optimize'   { $extra += @('--pgo=use', '--pgo-dir=../pgo_merged') }
+        }
         python waf configure -T release --enable-lto --enable-speex --enable-opus --build-games=cstrike --prefix=../win64_build @extra
         if ($LASTEXITCODE -ne 0) { throw "waf configure failed" }
-        python waf install
+        python waf install 2>&1 | Tee-Object -FilePath ../build_log.txt
         if ($LASTEXITCODE -ne 0) { throw "waf install failed" }
+
+    - name: PGO summary
+      if: steps.pgo.outputs.mode == 'optimize'
+      shell: pwsh
+      run: |
+        # how much of the code the profile still covers: functions changed since it was recorded lose it
+        Select-String -Path build_log.txt -Pattern 'profile|Profile|PGO' | ForEach-Object { $_.Line } | Select-Object -First 200
+
+    # The instrumented build needs the PGO runtime next to the game, and its .pgd files are
+    # packed with it: they go back into src/pgo together with the recorded .pgc counts.
+    - name: Add PGO runtime
+      if: steps.pgo.outputs.mode == 'instrument'
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $vc = (Get-Command link.exe).Source | Split-Path
+        Copy-Item "$vc\pgort140.dll" win64_build\
+        Copy-Item "$vc\pgort140.dll" win64_build\bin\
+        cd src\build
+        $pgds = Get-ChildItem -Recurse -Filter *.pgd
+        $pgds | ForEach-Object { $_.FullName.Substring($PWD.Path.Length + 1) } | Out-Host
+        7z a ..\cssv34_win64_pgd.7z ($pgds | ForEach-Object { $_.FullName.Substring($PWD.Path.Length + 1) })
+        if ($LASTEXITCODE -ne 0) { throw "7z pgd failed" }
 
     # Optional Vulkan renderer: DXVK (Direct3D 9 on Vulkan, zlib license) in bin\dxvk,
     # used only when the game is started with -dxvk (see launcher_main).
@@ -192,17 +254,18 @@ jobs:
     - name: Upload build
       uses: actions/upload-artifact@v4
       with:
-        name: cssv34_win64_${{ inputs.tracy && 'tracy_' || '' }}${{ github.sha }}
+        name: cssv34_win64_${{ inputs.tracy && 'tracy_' || '' }}${{ steps.pgo.outputs.mode == 'instrument' && 'pgo_instrumented_' || '' }}${{ github.sha }}
         path: |
           src/cssv34_win64_optimized.zip
           src/cssv34_win64_pdb.7z
+          src/cssv34_win64_pgd.7z
         if-no-files-found: error
         retention-days: 14
 
     # The release description lists the commit subjects since the previous release. Without a
     # description GitHub shows the full message of the tagged commit, including its trailers.
     - name: Release notes
-      if: github.ref == 'refs/heads/master' && !inputs.tracy
+      if: github.ref == 'refs/heads/master' && !inputs.tracy && steps.pgo.outputs.mode != 'instrument'
       shell: pwsh
       env:
         GH_TOKEN: ${{ github.token }}
@@ -221,7 +284,7 @@ jobs:
         $global:LASTEXITCODE = 0
 
     - name: Publish release
-      if: github.ref == 'refs/heads/master' && !inputs.tracy
+      if: github.ref == 'refs/heads/master' && !inputs.tracy && steps.pgo.outputs.mode != 'instrument'
       uses: softprops/action-gh-release@v2
       with:
         tag_name: build-${{ github.run_number }}
