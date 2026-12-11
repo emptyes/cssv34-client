@@ -10,10 +10,10 @@ on:
         type: boolean
         default: false
       pgo:
-        description: 'PGO: off, optimize with the profile in src/pgo, or instrument (build for recording a profile; never released)'
+        description: 'PGO: optimize with the profile in src/pgo, off, or instrument (build for recording a profile; never released)'
         type: choice
-        options: ['off', optimize, instrument]
-        default: 'off'
+        options: [optimize, 'off', instrument]
+        default: optimize
       pgo_modules:
         description: 'PGO optimize: only these modules (names of the .pgd files, comma separated; empty = all)'
         type: string
@@ -153,9 +153,9 @@ jobs:
       shell: pwsh
       run: |
         $ErrorActionPreference = 'Stop'
-        # off by default (also for pushes to master): the profiled build showed a black screen at start
+        # on by default (also for pushes to master); modules listed in src/pgo/exclude.txt get no profile
         $mode = '${{ inputs.pgo }}'
-        if (-not $mode) { $mode = 'off' }
+        if (-not $mode) { $mode = 'optimize' }
         $only = @('${{ inputs.pgo_modules }}'.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
         # modules that break with the profile (src/pgo/exclude.txt, one name per line, # comments)
         $exclude = @()
