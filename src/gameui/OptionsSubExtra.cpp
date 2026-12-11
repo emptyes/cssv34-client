@@ -7,6 +7,7 @@
 #include "OptionsSubExtra.h"
 #include "CvarToggleCheckButton.h"
 #include "cvarslider.h"
+#include "LabeledCommandComboBox.h"
 #include "EngineInterface.h"
 
 #include <KeyValues.h>
@@ -45,7 +46,20 @@ static const ExtraSliderDef_t s_Sliders[] =
 	{ EXTRA_STR_XH_THICK, "cl_crosshairthickness", 0.1f,  3.0f,  "%.1f" },
 	{ EXTRA_STR_XH_GAP,   "cl_crosshairgap",      -5.0f,  10.0f, "%.1f" },
 	{ EXTRA_STR_XH_DOTSIZE, "cl_crosshair_dotsize", 0.0f, 5.0f,  "%.1f" },
+	{ EXTRA_STR_XH_OUTLINE_THICK, "cl_crosshair_outlinethickness", 1.0f, 3.0f, "%.0f" },
+	{ EXTRA_STR_XH_ALPHA, "cl_crosshairalpha",     0.0f,  255.0f, "%.0f" },
+	{ EXTRA_STR_XH_R,     "cl_crosshaircolor_r",   0.0f,  255.0f, "%.0f" },
+	{ EXTRA_STR_XH_G,     "cl_crosshaircolor_g",   0.0f,  255.0f, "%.0f" },
+	{ EXTRA_STR_XH_B,     "cl_crosshaircolor_b",   0.0f,  255.0f, "%.0f" },
 };
+
+// cl_crosshaircolor presets, same values as CWeaponCSBase::DrawCrosshair()
+static const char *s_XhairColorNames[] = { EXTRA_STR_XH_C0, EXTRA_STR_XH_C1, EXTRA_STR_XH_C2, EXTRA_STR_XH_C3, EXTRA_STR_XH_C4, EXTRA_STR_XH_C5 };
+static const unsigned char s_XhairColorRGB[][3] = { { 50, 250, 50 }, { 250, 50, 50 }, { 50, 50, 250 }, { 250, 250, 50 }, { 50, 250, 250 } };
+static const int XHAIR_COLOR_CUSTOM = 5;
+
+// cl_dynamiccrosshair values 0..3
+static const char *s_XhairModeNames[] = { EXTRA_STR_XH_M0, EXTRA_STR_XH_M1, EXTRA_STR_XH_M2, EXTRA_STR_XH_M3 };
 
 struct ExtraCheckDef_t
 {
@@ -170,6 +184,124 @@ static int ExtraApplyWrapped( Label *pLabel, const wchar_t *src, int maxWide )
 	return lines * ExtraFontTall( font );
 }
 
+//-----------------------------------------------------------------------------
+// Crosshair preview. Draws the crosshair with the same math as
+// CWeaponCSBase::DrawCrosshair(), at the real on-screen size, from the values
+// currently set on the page (before Apply). The spread part of the gap depends
+// on the weapon and movement, so a typical value for a rifle at rest is used.
+//-----------------------------------------------------------------------------
+class CExtraCrosshairPreview : public Panel
+{
+	DECLARE_CLASS_SIMPLE( CExtraCrosshairPreview, Panel );
+public:
+	CExtraCrosshairPreview( COptionsSubExtra *pPage, const char *name ) : Panel( pPage, name ), m_pPage( pPage )
+	{
+		SetPaintBackgroundEnabled( false );
+		SetMouseInputEnabled( false );
+	}
+
+	virtual void Paint()
+	{
+		int wide, tall;
+		GetSize( wide, tall );
+
+		// two backgrounds, so both a light and a dark crosshair can be judged
+		surface()->DrawSetColor( 32, 34, 36, 255 );
+		surface()->DrawFilledRect( 0, 0, wide / 2, tall );
+		surface()->DrawSetColor( 150, 160, 150, 255 );
+		surface()->DrawFilledRect( wide / 2, 0, wide, tall );
+		surface()->DrawSetColor( 90, 90, 90, 255 );
+		surface()->DrawOutlinedRect( 0, 0, wide, tall );
+
+		COptionsSubExtra *p = m_pPage;
+		int screenWide, screenTall;
+		surface()->GetScreenSize( screenWide, screenTall );
+		const float yres = screenTall / 480.0f;
+
+		int colorIndex = p->m_pXhairColor->GetActiveCommandIndex();
+		int r, g, b;
+		if ( colorIndex >= 0 && colorIndex < XHAIR_COLOR_CUSTOM )
+		{
+			r = s_XhairColorRGB[colorIndex][0];
+			g = s_XhairColorRGB[colorIndex][1];
+			b = s_XhairColorRGB[colorIndex][2];
+		}
+		else
+		{
+			r = clamp( RoundFloatToInt( p->m_pSlider[COptionsSubExtra::SLIDER_XH_R]->GetSliderValue() ), 0, 255 );
+			g = clamp( RoundFloatToInt( p->m_pSlider[COptionsSubExtra::SLIDER_XH_G]->GetSliderValue() ), 0, 255 );
+			b = clamp( RoundFloatToInt( p->m_pSlider[COptionsSubExtra::SLIDER_XH_B]->GetSliderValue() ), 0, 255 );
+		}
+
+		int alpha = 200;
+		ConVarRef cl_crosshairusealpha( "cl_crosshairusealpha", true );
+		if ( !cl_crosshairusealpha.IsValid() || cl_crosshairusealpha.GetBool() )
+			alpha = clamp( RoundFloatToInt( p->m_pSlider[COptionsSubExtra::SLIDER_XH_ALPHA]->GetSliderValue() ), 0, 255 );
+
+		int iBarSize = RoundFloatToInt( yres * p->m_pSlider[COptionsSubExtra::SLIDER_XH_SIZE]->GetSliderValue() );
+		int iBarThickness = MAX( 1, RoundFloatToInt( yres * p->m_pSlider[COptionsSubExtra::SLIDER_XH_THICK]->GetSliderValue() ) );
+
+		// spread part of the distance: rifle standing still
+		int mode = p->m_pXhairMode->GetActiveCommandIndex();
+		int iDistance;
+		if ( mode == 2 || mode == 3 )
+			iDistance = RoundFloatToInt( 4.0f * screenTall / 1200.0f );	// m_iCrosshairMinDistance of rifles
+		else
+			iDistance = RoundFloatToInt( yres * 0.5f );
+		iDistance = MAX( 0, iDistance + RoundFloatToInt( yres * p->m_pSlider[COptionsSubExtra::SLIDER_XH_GAP]->GetSliderValue() ) );
+
+		const int cx = wide / 2;
+		const int cy = tall / 2;
+
+		struct Rect_t { int x0, y0, x1, y1; };
+		Rect_t rects[5];
+		int n = 0;
+
+		int iInnerLeft = cx - iDistance - iBarThickness / 2;
+		int iInnerRight = iInnerLeft + 2 * iDistance + iBarThickness;
+		int y0 = cy - iBarThickness / 2;
+		rects[n++] = { iInnerLeft - iBarSize, y0, iInnerLeft, y0 + iBarThickness };
+		rects[n++] = { iInnerRight, y0, iInnerRight + iBarSize, y0 + iBarThickness };
+
+		int iInnerTop = cy - iDistance - iBarThickness / 2;
+		int iInnerBottom = iInnerTop + 2 * iDistance + iBarThickness;
+		int x0 = cx - iBarThickness / 2;
+		if ( !p->m_pXhairCheck[COptionsSubExtra::CHECK_XH_T]->IsSelected() )
+			rects[n++] = { x0, iInnerTop - iBarSize, x0 + iBarThickness, iInnerTop };
+		rects[n++] = { x0, iInnerBottom, x0 + iBarThickness, iInnerBottom + iBarSize };
+
+		if ( p->m_pXhairCheck[COptionsSubExtra::CHECK_XH_DOT]->IsSelected() )
+		{
+			int iDotSize = iBarThickness;
+			float flDot = p->m_pSlider[COptionsSubExtra::SLIDER_XH_DOTSIZE]->GetSliderValue();
+			if ( flDot > 0.0f )
+				iDotSize = MAX( 1, RoundFloatToInt( yres * flDot ) );
+			int dx0 = cx - iDotSize / 2;
+			int dy0 = cy - iDotSize / 2;
+			rects[n++] = { dx0, dy0, dx0 + iDotSize, dy0 + iDotSize };
+		}
+
+		if ( p->m_pXhairCheck[COptionsSubExtra::CHECK_XH_OUTLINE]->IsSelected() )
+		{
+			int o = MAX( 1, RoundFloatToInt( p->m_pSlider[COptionsSubExtra::SLIDER_XH_OUTLINE]->GetSliderValue() ) );
+			surface()->DrawSetColor( 0, 0, 0, alpha );
+			for ( int i = 0; i < n; i++ )
+				surface()->DrawFilledRect( rects[i].x0 - o, rects[i].y0 - o, rects[i].x1 + o, rects[i].y1 + o );
+		}
+
+		surface()->DrawSetColor( r, g, b, alpha );
+		for ( int i = 0; i < n; i++ )
+		{
+			// empty lines (size 0) are skipped like a zero-sized rect in the game
+			if ( rects[i].x1 > rects[i].x0 && rects[i].y1 > rects[i].y0 )
+				surface()->DrawFilledRect( rects[i].x0, rects[i].y0, rects[i].x1, rects[i].y1 );
+		}
+	}
+
+private:
+	COptionsSubExtra *m_pPage;
+};
+
 COptionsSubExtra::COptionsSubExtra( vgui::Panel *parent ) : PropertyPage( parent, NULL )
 {
 	m_hTickFont = INVALID_FONT;
@@ -206,6 +338,20 @@ COptionsSubExtra::COptionsSubExtra( vgui::Panel *parent ) : PropertyPage( parent
 		g_pVGuiLocalize->ConvertANSIToUnicode( s_XhairChecks[i].caption, m_wszXhairCheck[i], sizeof( m_wszXhairCheck[i] ) );
 	}
 
+	m_pXhairPreview = new CExtraCrosshairPreview( this, "XhairPreview" );
+	m_pXhairPreviewCaption = new Label( this, "XhairPreviewCaption", EXTRA_STR_XH_PREVIEW );
+	g_pVGuiLocalize->ConvertANSIToUnicode( EXTRA_STR_XH_PREVIEW, m_wszXhairPreview, sizeof( m_wszXhairPreview ) );
+
+	m_pXhairColorCaption = new Label( this, "XhairColorCaption", EXTRA_STR_XH_COLOR );
+	g_pVGuiLocalize->ConvertANSIToUnicode( EXTRA_STR_XH_COLOR, m_wszXhairColor, sizeof( m_wszXhairColor ) );
+	m_pXhairColor = new CLabeledCommandComboBox( this, "XhairColor" );
+	InitCombo( m_pXhairColor, "cl_crosshaircolor", s_XhairColorNames, ARRAYSIZE( s_XhairColorNames ) );
+
+	m_pXhairModeCaption = new Label( this, "XhairModeCaption", EXTRA_STR_XH_MODE );
+	g_pVGuiLocalize->ConvertANSIToUnicode( EXTRA_STR_XH_MODE, m_wszXhairMode, sizeof( m_wszXhairMode ) );
+	m_pXhairMode = new CLabeledCommandComboBox( this, "XhairMode" );
+	InitCombo( m_pXhairMode, "cl_dynamiccrosshair", s_XhairModeNames, ARRAYSIZE( s_XhairModeNames ) );
+
 	// MOTD: cl_disablehtmlmotd lives in client.dll, the check box shows its inverse
 	m_pMotdHeader = new Label( this, "MotdHeader", EXTRA_STR_MOTD );
 	m_pMotdHTML = new CheckButton( this, "MotdHTML", EXTRA_STR_MOTD_HTML );
@@ -235,10 +381,48 @@ COptionsSubExtra::COptionsSubExtra( vgui::Panel *parent ) : PropertyPage( parent
 	m_iContentTall = 0;
 
 	UpdateValueLabels();
+	UpdateCrosshairControls();
 }
 
 COptionsSubExtra::~COptionsSubExtra()
 {
+}
+
+void COptionsSubExtra::InitCombo( CLabeledCommandComboBox *pCombo, const char *pszCvar, const char **ppszNames, int nItems )
+{
+	pCombo->SetNumberOfEditLines( nItems );
+	pCombo->SetEditable( false );
+	for ( int i = 0; i < nItems; i++ )
+	{
+		char cmd[64];
+		Q_snprintf( cmd, sizeof( cmd ), "%s %d", pszCvar, i );
+		pCombo->AddItem( ppszNames[i], cmd );
+	}
+
+	ConVarRef var( pszCvar, true );
+	int value = var.IsValid() ? var.GetInt() : 0;
+	pCombo->SetInitialItem( clamp( value, 0, nItems - 1 ) );
+	pCombo->AddActionSignalTarget( this );
+}
+
+void COptionsSubExtra::UpdateCrosshairControls()
+{
+	// R, G, B only matter for the custom color
+	bool bCustom = m_pXhairColor->GetActiveCommandIndex() == XHAIR_COLOR_CUSTOM;
+	for ( int i = SLIDER_XH_R; i <= SLIDER_XH_B; i++ )
+	{
+		m_pSlider[i]->SetEnabled( bCustom );
+		m_pSliderCaption[i]->SetEnabled( bCustom );
+		m_pSliderValue[i]->SetEnabled( bCustom );
+	}
+
+	// outline thickness only with the outline
+	bool bOutline = m_pXhairCheck[CHECK_XH_OUTLINE]->IsSelected();
+	m_pSlider[SLIDER_XH_OUTLINE]->SetEnabled( bOutline );
+	m_pSliderCaption[SLIDER_XH_OUTLINE]->SetEnabled( bOutline );
+	m_pSliderValue[SLIDER_XH_OUTLINE]->SetEnabled( bOutline );
+
+	m_pXhairPreview->Repaint();
 }
 
 void COptionsSubExtra::ApplySchemeSettings( IScheme *pScheme )
@@ -302,6 +486,24 @@ int COptionsSubExtra::LayoutSlider( int i, const SliderLayout_t &l, int x, int y
 	m_pSlider[i]->SetBounds( x, y + capTall - yOffset, sw, l.sliderTall );
 	m_pSliderValue[i]->SetBounds( x + sw + l.valueGap, y + capTall + MAX( 0, l.trackCenter - ( l.fontTall + 2 ) / 2 ) - yOffset, l.valueWide, l.fontTall + 2 );
 	return capTall + l.sliderTall + l.rowGap;
+}
+
+int COptionsSubExtra::LayoutCombo( Label *pCaption, const wchar_t *caption, CLabeledCommandComboBox *pCombo, const SliderLayout_t &l, int x, int y, int yOffset, int wide )
+{
+	const int comboTall = l.fontTall + 10;
+	if ( l.bInline )
+	{
+		int capTall = ExtraApplyWrapped( pCaption, caption, l.captionWide - 6 ) + 2;
+		int rowTall = MAX( comboTall, capTall );
+		pCaption->SetBounds( x, y + ( rowTall - capTall ) / 2 - yOffset, l.captionWide, capTall );
+		pCombo->SetBounds( x + l.captionWide, y + ( rowTall - comboTall ) / 2 - yOffset, wide - l.captionWide, comboTall );
+		return rowTall + l.rowGap;
+	}
+
+	int capTall = ExtraApplyWrapped( pCaption, caption, wide ) + 2;
+	pCaption->SetBounds( x, y - yOffset, wide, capTall );
+	pCombo->SetBounds( x, y + capTall - yOffset, wide, comboTall );
+	return capTall + comboTall + l.rowGap;
 }
 
 int COptionsSubExtra::LayoutContent( int x, int yOffset, int wide )
@@ -371,6 +573,21 @@ int COptionsSubExtra::LayoutContent( int x, int yOffset, int wide )
 	h = ExtraApplyWrapped( m_pXhairHeader, m_wszXhairHeader, wide );
 	m_pXhairHeader->SetBounds( x, y - yOffset, wide, h + 2 );
 	y += h + 2 + rowGap;
+
+	{
+		// real-size preview: big enough for the largest settings on this screen
+		int screenWide, screenTall;
+		surface()->GetScreenSize( screenWide, screenTall );
+		int previewTall = MAX( 96, MIN( screenTall / 6, 200 ) );
+		m_pXhairPreview->SetBounds( x, y - yOffset, wide, previewTall );
+		y += previewTall + 2;
+		h = ExtraApplyWrapped( m_pXhairPreviewCaption, m_wszXhairPreview, wide );
+		m_pXhairPreviewCaption->SetBounds( x, y - yOffset, wide, h + 2 );
+		y += h + 2 + rowGap;
+	}
+
+	y += LayoutCombo( m_pXhairColorCaption, m_wszXhairColor, m_pXhairColor, sl, x, y, yOffset, wide );
+	y += LayoutCombo( m_pXhairModeCaption, m_wszXhairMode, m_pXhairMode, sl, x, y, yOffset, wide );
 
 	for ( int i = 0; i < NUM_XHAIR_CHECKS; i++ )
 		y += LayoutCheckButton( m_pXhairCheck[i], m_wszXhairCheck[i], x, y - yOffset, wide );
@@ -486,6 +703,12 @@ void COptionsSubExtra::OnResetData()
 		m_pSlider[i]->Reset();
 	for ( int i = 0; i < NUM_XHAIR_CHECKS; i++ )
 		m_pXhairCheck[i]->Reset();
+	{
+		ConVarRef cl_crosshaircolor( "cl_crosshaircolor", true );
+		m_pXhairColor->SetInitialItem( clamp( cl_crosshaircolor.IsValid() ? cl_crosshaircolor.GetInt() : 0, 0, m_pXhairColor->GetCommandCount() - 1 ) );
+		ConVarRef cl_dynamiccrosshair( "cl_dynamiccrosshair", true );
+		m_pXhairMode->SetInitialItem( clamp( cl_dynamiccrosshair.IsValid() ? cl_dynamiccrosshair.GetInt() : 1, 0, m_pXhairMode->GetCommandCount() - 1 ) );
+	}
 	m_pShowClientMod->Reset();
 	m_pSmokeV34->Reset();
 
@@ -499,6 +722,7 @@ void COptionsSubExtra::OnResetData()
 	m_bMotdHTMLStart = cl_disablehtmlmotd.IsValid() && !cl_disablehtmlmotd.GetBool();
 	m_pMotdHTML->SetSelected( m_bMotdHTMLStart );
 	UpdateValueLabels();
+	UpdateCrosshairControls();
 }
 
 void COptionsSubExtra::OnApplyChanges()
@@ -508,6 +732,8 @@ void COptionsSubExtra::OnApplyChanges()
 		m_pSlider[i]->ApplyChanges();
 	for ( int i = 0; i < NUM_XHAIR_CHECKS; i++ )
 		m_pXhairCheck[i]->ApplyChanges();
+	m_pXhairColor->ApplyChanges();
+	m_pXhairMode->ApplyChanges();
 	m_pShowClientMod->ApplyChanges();
 	m_pSmokeV34->ApplyChanges();
 
@@ -537,4 +763,5 @@ void COptionsSubExtra::OnControlModified( Panel *panel )
 {
 	PostActionSignal( new KeyValues( "ApplyButtonEnable" ) );
 	UpdateValueLabels();
+	UpdateCrosshairControls();
 }

@@ -30,6 +30,8 @@ public:
 	const char *GetActiveItemCommand();
 
 	void SetInitialItem(int itemIndex);
+	int GetActiveCommandIndex() const { return m_iCurrentSelection; }
+	int GetCommandCount() const { return m_Items.Count(); }
 
 	void			ApplyChanges();
 	void			Reset();
