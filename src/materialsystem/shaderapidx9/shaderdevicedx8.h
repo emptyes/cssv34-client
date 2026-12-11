@@ -160,6 +160,10 @@ inline IDirect3D9* D3D()
 //-----------------------------------------------------------------------------
 class CShaderDeviceDx8 : public CShaderDeviceBase
 {
+public:
+	// mat_present_info: how frames are presented (D3D9Ex, swap effect, flip model)
+	void PrintPresentInfo() const;
+
 	// Methods of IShaderDevice
 public:
 	virtual bool IsUsingGraphics() const;

@@ -3458,6 +3458,52 @@ void CShaderDeviceDx8::RefreshFrontBufferNonInteractive()
 
 
 //-----------------------------------------------------------------------------
+// mat_present_info
+//-----------------------------------------------------------------------------
+void CShaderDeviceDx8::PrintPresentInfo() const
+{
+#if defined(IS_WINDOWS_PC) && defined(SHADERAPIDX9)
+	Msg( "Direct3D 9Ex: %s\n", g_ShaderDeviceUsingD3D9Ex ? "yes" : "no" );
+#endif
+	const char *pSwapEffect = "unknown";
+	switch ( (int)m_PresentParameters.SwapEffect )
+	{
+	case 1: pSwapEffect = "DISCARD"; break;
+	case 2: pSwapEffect = "FLIP"; break;
+	case 3: pSwapEffect = "COPY"; break;
+	case 4: pSwapEffect = "OVERLAY"; break;
+	case 5: pSwapEffect = "FLIPEX (flip model)"; break;
+	}
+	Msg( "Swap effect: %s, back buffers: %u, %s, multisample: %d\n", pSwapEffect,
+		(unsigned)m_PresentParameters.BackBufferCount,
+		m_PresentParameters.Windowed ? "windowed" : "exclusive fullscreen",
+		(int)m_PresentParameters.MultiSampleType );
+
+#ifdef SHADERDEVICE_FLIPEX_SUPPORT
+	if ( !CommandLine()->FindParm( "-flipex" ) )
+		Msg( "Flip model: off (start the game with -flipex)\n" );
+	else if ( m_bUsingFlipEx )
+		Msg( "Flip model: on\n" );
+	else if ( !g_ShaderDeviceUsingD3D9Ex )
+		Msg( "Flip model: off, Direct3D 9Ex is not available\n" );
+	else if ( s_bFlipExFailed )
+		Msg( "Flip model: off, the driver refused it (see the console at startup)\n" );
+	else if ( !m_PresentParameters.Windowed )
+		Msg( "Flip model: off, only used in windowed and borderless modes\n" );
+	else if ( m_PresentParameters.MultiSampleType != D3DMULTISAMPLE_NONE )
+		Msg( "Flip model: off, not used with antialiasing (mat_antialias)\n" );
+	else
+		Msg( "Flip model: off\n" );
+#endif
+}
+
+CON_COMMAND( mat_present_info, "Shows how frames are presented: Direct3D 9Ex, swap effect, flip model (-flipex)" )
+{
+	if ( g_pShaderDeviceDx8 )
+		g_pShaderDeviceDx8->PrintPresentInfo();
+}
+
+//-----------------------------------------------------------------------------
 // Page flip
 //-----------------------------------------------------------------------------
 void CShaderDeviceDx8::Present()

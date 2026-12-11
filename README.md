@@ -58,7 +58,7 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
     flip model in windowed and borderless modes. A borderless window then has the latency of exclusive
     fullscreen and alt+tab stays instant. Not used with antialiasing (`mat_antialias`): the flip model
     can't present a multisampled back buffer. If the driver refuses it, the game falls back to the classic
-    swap chain and says so in the console.
+    swap chain and says so in the console. `mat_present_info` shows whether the flip model is in use, and why not.
   - `-dxvk` ("Vulkan renderer (DXVK)" in css_launcher) renders through [DXVK](https://github.com/doitsujin/dxvk)
     (Direct3D 9 implemented on Vulkan), shipped in `bin/dxvk`. Without the option the system Direct3D 9 is used.
     Whether it is faster depends on the GPU and driver: compare both with `timedemo`.
