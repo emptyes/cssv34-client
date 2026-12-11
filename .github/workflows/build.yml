@@ -157,6 +157,11 @@ jobs:
         $mode = '${{ inputs.pgo }}'
         if (-not $mode) { $mode = 'off' }
         $only = @('${{ inputs.pgo_modules }}'.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        # modules that break with the profile (src/pgo/exclude.txt, one name per line, # comments)
+        $exclude = @()
+        if (Test-Path src\pgo\exclude.txt) {
+          $exclude = @(Get-Content src\pgo\exclude.txt | ForEach-Object { ($_ -replace '#.*$', '').Trim() } | Where-Object { $_ })
+        }
         if ('${{ inputs.tracy }}' -eq 'true') { $mode = 'off' }
         if ($mode -eq 'optimize' -and -not (Test-Path src\pgo\pgd.7z)) {
           Write-Host 'No PGO profile in src/pgo: normal build'
@@ -169,6 +174,11 @@ jobs:
           7z x -y -opgo_counts src\pgo\pgc.7z | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "7z pgc failed" }
           foreach ($pgd in Get-ChildItem pgo_merged -Recurse -Filter *.pgd) {
+            if ($exclude -contains $pgd.BaseName) {
+              Write-Host "PGO: $($pgd.Name) excluded (src/pgo/exclude.txt), built without a profile"
+              Remove-Item $pgd.FullName
+              continue
+            }
             if ($only.Count -gt 0 -and $only -notcontains $pgd.BaseName) {
               Write-Host "PGO: $($pgd.Name) not selected, built without a profile"
               Remove-Item $pgd.FullName
