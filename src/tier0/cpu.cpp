@@ -436,6 +436,56 @@ static uint8 LogicalProcessorsPerPackage(void)
 #endif
 }
 
+#if defined(_WIN32) && !defined( _X360 )
+//-----------------------------------------------------------------------------
+// Counts processor cores and logical processors (hardware threads) with
+// GetLogicalProcessorInformationEx, across all processor groups.
+// The CPUID based code above only understands Pentium 4 era Hyper-Threading:
+// on AMD it never detects SMT, and on current Intel CPUs CPUID reports the number of
+// addressable IDs per package (often more than the real thread count), so dividing
+// by it gave 0 cores and the engine fell back to a single CPU.
+//-----------------------------------------------------------------------------
+static bool GetWindowsProcessorCounts( int &nCores, int &nLogical )
+{
+	nCores = nLogical = 0;
+
+	DWORD nBytes = 0;
+	if ( GetLogicalProcessorInformationEx( RelationProcessorCore, NULL, &nBytes ) || GetLastError() != ERROR_INSUFFICIENT_BUFFER || !nBytes )
+		return false;
+
+	uint8 *pBuffer = (uint8 *)malloc( nBytes );
+	if ( !pBuffer )
+		return false;
+
+	if ( !GetLogicalProcessorInformationEx( RelationProcessorCore, (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)pBuffer, &nBytes ) )
+	{
+		free( pBuffer );
+		return false;
+	}
+
+	for ( DWORD nOffset = 0; nOffset + sizeof( DWORD ) * 2 <= nBytes; )
+	{
+		PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX pInfo = (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)( pBuffer + nOffset );
+		if ( !pInfo->Size || nOffset + pInfo->Size > nBytes )
+			break;
+
+		if ( pInfo->Relationship == RelationProcessorCore )
+		{
+			nCores++;
+			for ( WORD i = 0; i < pInfo->Processor.GroupCount; i++ )
+			{
+				for ( KAFFINITY mask = pInfo->Processor.GroupMask[i].Mask; mask; mask &= mask - 1 )
+					nLogical++;
+			}
+		}
+		nOffset += pInfo->Size;
+	}
+
+	free( pBuffer );
+	return nCores > 0 && nLogical >= nCores;
+}
+#endif
+
 #if defined(POSIX)
 // Move this declaration out of the CalculateClockSpeed() function because
 // otherwise clang warns that it is non-obvious whether it is a variable
@@ -514,8 +564,18 @@ const CPUInformation* GetCPUInformation()
 
 	GetSystemInfo( &si );
 
-	pi.m_nPhysicalProcessors = (unsigned char)(si.dwNumberOfProcessors / pi.m_nLogicalProcessors);
-	pi.m_nLogicalProcessors = (unsigned char)(pi.m_nLogicalProcessors * pi.m_nPhysicalProcessors);
+	int nCores, nLogical;
+	if ( GetWindowsProcessorCounts( nCores, nLogical ) )
+	{
+		// the counts are 8 bit
+		pi.m_nPhysicalProcessors = (unsigned char)MIN( nCores, 255 );
+		pi.m_nLogicalProcessors = (unsigned char)MIN( nLogical, 255 );
+	}
+	else
+	{
+		pi.m_nPhysicalProcessors = (unsigned char)(si.dwNumberOfProcessors / pi.m_nLogicalProcessors);
+		pi.m_nLogicalProcessors = (unsigned char)(pi.m_nLogicalProcessors * pi.m_nPhysicalProcessors);
+	}
 
 	// Make sure I always report at least one, when running WinXP with the /ONECPU switch, 
 	// it likes to report 0 processors for some reason.
@@ -610,6 +670,11 @@ const CPUInformation* GetCPUInformation()
 	pi.m_b3DNow        = Check3DNowTechnology();
 	pi.m_szProcessorID = (tchar*)GetProcessorVendorId();
 	pi.m_bHT		   = HTSupported();
+#if defined(_WIN32) && !defined( _X360 )
+	// SMT (Hyper-Threading, AMD SMT) is in use when a core runs more than one thread
+	if ( pi.m_nLogicalProcessors > pi.m_nPhysicalProcessors )
+		pi.m_bHT = true;
+#endif
 
 	uint32 eax, ebx, edx, ecx;
 	if (cpuid(1, eax, ebx, ecx, edx))
