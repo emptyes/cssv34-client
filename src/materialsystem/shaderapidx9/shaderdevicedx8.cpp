@@ -94,6 +94,24 @@ bool g_ShaderDeviceUsingD3D9Ex = false;
 static ConVar mat_supports_d3d9ex( "mat_supports_d3d9ex", "0", FCVAR_HIDDEN );
 #endif
 
+#if defined(IS_WINDOWS_PC) && defined(SHADERAPIDX9) && !defined(RECORDING) && !defined( DX_TO_GL_ABSTRACTION )
+// D3D9Ex flip model presentation (D3DSWAPEFFECT_FLIPEX). In a window (including the borderless
+// "fullscreen windowed" mode) the classic D3D9 swap effects make DWM copy every frame into its
+// own composition surface, which adds about a frame of latency. With the flip model DWM uses our
+// back buffers directly and, for a borderless window that covers the monitor, Windows switches to
+// independent flip: the latency of exclusive fullscreen while alt+tab stays instant.
+// Opt-in with -flipex until it has been tested on more drivers.
+#define SHADERDEVICE_FLIPEX_SUPPORT 1
+
+// Set when the flip model didn't work on this system; the rest of the session uses the classic swap chain
+static bool s_bFlipExFailed = false;
+
+static bool WantFlipEx()
+{
+	return g_ShaderDeviceUsingD3D9Ex && !s_bFlipExFailed && CommandLine()->FindParm( "-flipex" ) != 0;
+}
+#endif
+
 // hook into mat_forcedynamic from the engine.
 static ConVar mat_forcedynamic( "mat_forcedynamic", "0", FCVAR_CHEAT );
 
@@ -1536,6 +1554,7 @@ CShaderDeviceDx8::CShaderDeviceDx8()
 	m_DeviceSupportsCreateQuery = -1;
 	m_bUsingStencil = false;
 	m_bResourcesReleased = false;
+	m_bUsingFlipEx = false;
 	m_iStencilBufferBits = 0;
 	m_NonInteractiveRefresh.m_Mode = MATERIAL_NON_INTERACTIVE_MODE_NONE;
 	m_NonInteractiveRefresh.m_pVertexShader = NULL;
@@ -1811,6 +1830,26 @@ void CShaderDeviceDx8::SetPresentParameters( void* hWnd, int nAdapter, const Sha
 		m_PresentParameters.MultiSampleType = D3DMULTISAMPLE_NONE;
 		m_PresentParameters.MultiSampleQuality = 0;
 	}
+
+	m_bUsingFlipEx = false;
+#ifdef SHADERDEVICE_FLIPEX_SUPPORT
+	// Flip model swap chains can't be multisampled and can't present a sub-rectangle or into
+	// another window, so it's only used for an ordinary game window without MSAA.
+	// (Exclusive fullscreen already flips; it keeps the classic swap effect.)
+	if ( WantFlipEx() && info.m_bWindowed && !info.m_bResizing && !info.m_bUsingMultipleWindows )
+	{
+		if ( m_PresentParameters.MultiSampleType != D3DMULTISAMPLE_NONE )
+		{
+			Warning( "-flipex: flip model presentation is not used with antialiasing (mat_antialias)\n" );
+		}
+		else
+		{
+			m_PresentParameters.SwapEffect = D3DSWAPEFFECT_FLIPEX;
+			m_PresentParameters.BackBufferCount = 2;
+			m_bUsingFlipEx = true;
+		}
+	}
+#endif
 }
 
 
@@ -2221,7 +2260,57 @@ IDirect3DDevice9* CShaderDeviceDx8::InvokeCreateDevice( void* hWnd, int nAdapter
 	devType =  CommandLine()->FindParm( "-nulldevice" ) ? D3DDEVTYPE_NULLREF: devType;
 #endif
 
-	HRESULT hr = D3D()->CreateDevice( nAdapter, devType,
+	HRESULT hr;
+#ifdef SHADERDEVICE_FLIPEX_SUPPORT
+	if ( WantFlipEx() )
+	{
+		// D3DSWAPEFFECT_FLIPEX needs a device created by CreateDeviceEx. The device is created
+		// this way whenever -flipex is on, so that a later Reset can switch between the flip
+		// model (windowed) and the classic swap effects (fullscreen, MSAA).
+		IDirect3D9Ex *pD3D9Ex = NULL;
+		if ( SUCCEEDED( D3D()->QueryInterface( __uuidof( IDirect3D9Ex ), (void**)&pD3D9Ex ) ) && pD3D9Ex )
+		{
+			D3DDISPLAYMODEEX fullscreenMode;
+			D3DDISPLAYMODEEX *pFullscreenMode = NULL;
+			if ( !m_PresentParameters.Windowed )
+			{
+				memset( &fullscreenMode, 0, sizeof( fullscreenMode ) );
+				fullscreenMode.Size = sizeof( fullscreenMode );
+				fullscreenMode.Width = m_PresentParameters.BackBufferWidth;
+				fullscreenMode.Height = m_PresentParameters.BackBufferHeight;
+				fullscreenMode.RefreshRate = m_PresentParameters.FullScreen_RefreshRateInHz;
+				fullscreenMode.Format = m_PresentParameters.BackBufferFormat;
+				fullscreenMode.ScanLineOrdering = D3DSCANLINEORDERING_PROGRESSIVE;
+				pFullscreenMode = &fullscreenMode;
+			}
+
+			IDirect3DDevice9Ex *pD3DDeviceEx = NULL;
+			hr = pD3D9Ex->CreateDeviceEx( nAdapter, devType, (HWND)hWnd, deviceCreationFlags,
+				&m_PresentParameters, pFullscreenMode, &pD3DDeviceEx );
+			pD3D9Ex->Release();
+
+			if ( SUCCEEDED( hr ) && pD3DDeviceEx )
+			{
+				Msg( "Direct3D 9Ex device created, %s\n", m_bUsingFlipEx ? "flip model presentation (FLIPEX)" : "classic presentation" );
+				return pD3DDeviceEx;
+			}
+
+			Warning( "-flipex: CreateDeviceEx failed (0x%08lX), using the classic swap chain\n", hr );
+		}
+
+		// Fall back to the classic swap effect and the normal device creation below.
+		// A device from CreateDevice can't use the flip model later either.
+		s_bFlipExFailed = true;
+		if ( m_bUsingFlipEx )
+		{
+			m_bUsingFlipEx = false;
+			m_PresentParameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
+			m_PresentParameters.BackBufferCount = 1;
+		}
+	}
+#endif
+
+	hr = D3D()->CreateDevice( nAdapter, devType,
 		(VD3DHWND)hWnd, deviceCreationFlags, &m_PresentParameters, &pD3DDevice );
 
 	if ( !FAILED( hr ) && pD3DDevice )
@@ -2781,6 +2870,16 @@ bool CShaderDeviceDx8::ResizeWindow( const ShaderDeviceInfo_t &info )
 
 	SetPresentParameters( (VD3DHWND)m_hWnd, m_DisplayAdapter, info );
 	HRESULT hr = Dx9Device()->Reset( &m_PresentParameters );
+#ifdef SHADERDEVICE_FLIPEX_SUPPORT
+	if ( FAILED( hr ) && m_bUsingFlipEx )
+	{
+		// The driver refused the flip model for the new mode: retry with the classic swap chain
+		Warning( "-flipex: Reset with the flip model failed (0x%08lX), using the classic swap chain\n", hr );
+		s_bFlipExFailed = true;
+		SetPresentParameters( (VD3DHWND)m_hWnd, m_DisplayAdapter, info );
+		hr = Dx9Device()->Reset( &m_PresentParameters );
+	}
+#endif
 	if ( FAILED( hr ) )
 	{
 		Warning( "ResizeWindow: Reset failed, hr = 0x%08lX.\n", hr );
@@ -3405,7 +3504,8 @@ void CShaderDeviceDx8::Present()
 	if ( IsX360() || (IsIconic( (VD3DHWND)m_hWnd ) == 0 && bValidPresent) )
 #endif
 	{
-		if ( IsPC() && ( m_IsResizing || ( m_ViewHWnd != (VD3DHWND)m_hWnd ) ) )
+		// (a flip model swap chain can only present the whole back buffer into its own window)
+		if ( IsPC() && !m_bUsingFlipEx && ( m_IsResizing || ( m_ViewHWnd != (VD3DHWND)m_hWnd ) ) )
 		{
 			RECT destRect;
 			#ifndef DX_TO_GL_ABSTRACTION

@@ -320,6 +320,7 @@ protected:
 	bool				m_bPendingVideoModeChange : 1;
 	bool				m_bUsingStencil : 1;
 	bool				m_bResourcesReleased : 1;
+	bool				m_bUsingFlipEx : 1;		// swap chain uses D3DSWAPEFFECT_FLIPEX (-flipex)
 
 	// amount of stencil variation we have available
 	int					m_iStencilBufferBits;
