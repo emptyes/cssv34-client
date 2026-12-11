@@ -689,14 +689,16 @@ def apply_pgo(self):
 	link = getattr(self, 'link_task', None)
 	if not mode or not link:
 		return
+	# the generator's env, not link.env: the link task has a derived copy taken before
+	# propagate_uselib_vars adds /DLL and the rest, and modifying it would hide those
 	out = link.outputs[0]
 	pgd = os.path.splitext(out.path_from(self.bld.bldnode))[0] + '.pgd'
 	if mode == 'gen':
-		link.env.append_value('LINKFLAGS', ['/GENPROFILE:PGD=' + os.path.join(self.bld.bldnode.abspath(), pgd)])
+		self.env.append_value('LINKFLAGS', ['/GENPROFILE:PGD=' + os.path.join(self.bld.bldnode.abspath(), pgd)])
 	else:
 		path = os.path.join(self.env.PGO_DIR, pgd)
 		if os.path.isfile(path):
-			link.env.append_value('LINKFLAGS', ['/USEPROFILE:PGD=' + path, '/LTCG:STATUS'])
+			self.env.append_value('LINKFLAGS', ['/USEPROFILE:PGD=' + path, '/LTCG:STATUS'])
 		else:
 			Logs.warn('PGO: no profile for %s' % pgd)
 
