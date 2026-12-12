@@ -4,6 +4,7 @@
 //
 //===========================================================================//
 
+#include <limits.h>
 #include "vpklib/packedstore.h"
 #include "packedstore_internal.h"
 #include "tier1/utlintrusivelist.h"
@@ -735,6 +736,14 @@ CPackedStoreFileHandle CPackedStore::OpenFile( char const *pFileName )
 		if ( nCompressedSize == 0 )
 			return ret;
 
+		// CUtlBuffer reserves one extra byte and uses signed offsets.
+		const uint32 nPayloadSize = pPart->m_nFileDataSize;
+		if ( nPayloadSize >= (uint32)INT_MAX - pHeader->m_nMetaDataSize )
+		{
+			ret.Invalidate();
+			return ret;
+		}
+
 		if ( !m_pDDict )
 		{
 			// Read the dictionary first
@@ -782,10 +791,12 @@ CPackedStoreFileHandle CPackedStore::OpenFile( char const *pFileName )
 		if (nCompressedRead != (int)nCompressedSize)
 			return ret;
 
-		// We take the unpacked size from the descriptor,
-		// and not from the preload size or the compressed length
-		CUtlVector<uint8> decoded;
-		decoded.SetCount(pPart->m_nFileDataSize);
+		// Decompress directly after the preload bytes.
+		CUtlBuffer decoded;
+		decoded.EnsureCapacity( ret.m_nFileSize );
+		if ( pHeader->m_nMetaDataSize )
+			decoded.Put( ret.m_pMetaData, pHeader->m_nMetaDataSize );
+
 		size_t nDecoded = 0;
 
 		if (m_bUseDDict)
@@ -797,8 +808,8 @@ CPackedStoreFileHandle CPackedStore::OpenFile( char const *pFileName )
 
 			nDecoded = ZSTD_decompress_usingDDict(
 				pCtx,
-				decoded.Base(),
-				decoded.Count(),
+				decoded.PeekPut(),
+				nPayloadSize,
 				compressed.Base(),
 				compressed.Count(),
 				m_pDDict
@@ -809,8 +820,8 @@ CPackedStoreFileHandle CPackedStore::OpenFile( char const *pFileName )
 		else
 		{
 			nDecoded = ZSTD_decompress(
-				decoded.Base(),
-				decoded.Count(),
+				decoded.PeekPut(),
+				nPayloadSize,
 				compressed.Base(),
 				compressed.Count()
 			);
@@ -839,19 +850,10 @@ CPackedStoreFileHandle CPackedStore::OpenFile( char const *pFileName )
 			return ret;
 		}
 
-		ret.m_DecodedData.Clear();
-
-		if (pHeader->m_nMetaDataSize > 0)
-		{
-			const uint8* pPreload =
-				static_cast<const uint8*>(ret.m_pMetaData);
-
-			ret.m_DecodedData.Put(pPreload, pHeader->m_nMetaDataSize);
-		}
-
-		ret.m_DecodedData.Put(decoded.Base(), static_cast<int>(nDecoded));
-
-		ret.m_nFileSize = ret.m_DecodedData.TellPut();
+		// Publish only a complete file. Swap transfers ownership without
+		// allocating and copying the entire decompressed payload again.
+		decoded.SeekPut( CUtlBuffer::SEEK_CURRENT, (int)nDecoded );
+		ret.m_DecodedData.Swap( decoded );
 		ret.m_nCurrentFileOffset = 0;
 		ret.m_pMetaData = NULL;
 		ret.m_nMetaDataSize = 0;
