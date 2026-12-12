@@ -595,6 +595,15 @@ void CVTFTexture::LowResFileInfo( int *pStartLocation, int *pSizeInBytes ) const
 	}
 }
 
+// VTF 7.0 environment maps marked 0xffff (gallery002, borealis_003)
+// store six faces. In memory we still expose the legacy fallback slot.
+int CVTFTexture::StoredFaceCount() const
+{
+	if ( IsCubeMap() && m_nVersion[0] == 7 && m_nVersion[1] == 0 && m_iStartFrame == 0xffff )
+		return CUBEMAP_FACE_SPHEREMAP;
+	return m_nFaceCount;
+}
+
 void CVTFTexture::ImageFileInfo( int nFrame, int nFace, int nMipLevel, int *pStartLocation, int *pSizeInBytes) const
 {
 	int i;
@@ -621,7 +630,7 @@ void CVTFTexture::ImageFileInfo( int nFrame, int nFace, int nMipLevel, int *pSta
 	{
 		ComputeMipLevelDimensions( i, &iMipWidth, &iMipHeight, &iMipDepth );
 		int iMipLevelSize = ImageLoader::GetMemRequired( iMipWidth, iMipHeight, iMipDepth, m_Format, false );
-		nOffset += iMipLevelSize * m_nFrameCount * m_nFaceCount;
+		nOffset += iMipLevelSize * m_nFrameCount * StoredFaceCount();
 	}
 
 	// get to the right frame
@@ -668,7 +677,7 @@ int CVTFTexture::FileSize( int nMipSkipCount ) const
 	int nOffset = pImageDataInfo->resData;
 
 	int nFaceSize = ComputeFaceSize( nMipSkipCount );
-	int nImageSize = nFaceSize * m_nFaceCount * m_nFrameCount;
+	int nImageSize = nFaceSize * StoredFaceCount() * m_nFrameCount;
 	return nOffset + nImageSize;
 }
 
@@ -735,6 +744,7 @@ bool CVTFTexture::LoadImageData( CUtlBuffer &buf, const VTFFileHeader_t &header,
 		}
 	}
 
+	const int storedFaces = StoredFaceCount();
 	int nGet = buf.TellGet();
 
 retryCubemapLoad:
@@ -748,11 +758,18 @@ retryCubemapLoad:
 
 		for (int iFrame = 0; iFrame < m_nFrameCount; ++iFrame)
 		{
-			for (int iFace = 0; iFace < m_nFaceCount; ++iFace)
+			for (int iFace = 0; iFace < storedFaces; ++iFace)
 			{
 				// printf("\n tex %p mip %i frame %i face %i  size %i  buf offset %i", this, iMip, iFrame, iFace, iMipSize, buf.TellGet() );
 				unsigned char *pMipBits = ImageData( iFrame, iFace, iMip );
 				buf.Get( pMipBits, iMipSize );
+			}
+
+			// ImageFileInfo maps the missing fallback to the last cube face.
+			if ( storedFaces < m_nFaceCount && buf.IsValid() )
+			{
+				memcpy( ImageData( iFrame, CUBEMAP_FACE_SPHEREMAP, iMip ),
+					ImageData( iFrame, CUBEMAP_FACE_DOWN, iMip ), iMipSize );
 			}
 
 			// Strip out the spheremap in older versions

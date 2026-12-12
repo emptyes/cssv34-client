@@ -322,6 +322,7 @@ private:
 	bool LoadNewResources( CUtlBuffer &buf );
 
 	// Unserialization of image data
+	int StoredFaceCount() const;
 	bool LoadImageData( CUtlBuffer &buf, const VTFFileHeader_t &header, int nSkipMipLevels );
 
 	// Shutdown
