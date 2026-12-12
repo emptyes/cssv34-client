@@ -26,7 +26,6 @@ def build(bld):
 		'FontTextureCache.cpp',
 		'Input.cpp',
 		'MatSystemSurface.cpp',
-		'asanstubs.cpp',
 		'TextureDictionary.cpp',
 		'../vgui2/src/vgui_key_translation.cpp',
 		'../public/vgui_controls/vgui_controls.cpp',

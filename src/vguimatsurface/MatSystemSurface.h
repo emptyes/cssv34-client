@@ -307,8 +307,6 @@ public:
 	virtual vgui::HCursor CreateCursorFromFile( char const *curOrAniFile, char const *pPathID );
 
 	virtual void PaintTraverseEx(VPANEL panel, bool paintPopups = false );
-	// -vgui_surface_debug summary after a painted frame
-	void SurfaceDebugFrame( VPANEL panel );
 
 	virtual float GetZPos() const;
 
