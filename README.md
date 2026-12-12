@@ -96,3 +96,11 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
 - Right click launcher_main, go to properties and click on the debugging section. Set "Command" to point to your compiled `hl2_launcher.exe` (in the your output folder).
 - Set "Command Line Arguments" to `-game cstrike -insecure -sw -dev -allowdebug` (feel free to add more such as `+sv_cheats 1`).
 - Press "Local Windows Debugger" at the top of Visual Studio to then launch the game and debug it.
+
+## Asset validation tests
+
+On Linux x86-64 with Python 3 and g++, run `sh src/devtools/test_assets.sh` from the repository root.
+The BSP tests run the offline checker on small synthetic maps, including compressed data,
+optional overlays and the empty occluder case seen on de_aztec. The C++ tests use the
+client's VTF image size and binary DMX table bounds checks. No game content is required.
+These tests do not load a level in the engine or deserialize complete VTF and DMX files.

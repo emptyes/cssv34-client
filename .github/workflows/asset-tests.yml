@@ -1,0 +1,28 @@
+name: Asset validation
+
+on:
+  push:
+    paths:
+      - '.github/workflows/asset-tests.yml'
+      - 'src/devtools/test_assets.sh'
+      - 'src/devtools/test_asset_bounds.cpp'
+      - 'src/devtools/test_bsp.py'
+      - 'src/devtools/check_bsp.py'
+      - 'src/vtf/**'
+      - 'src/dmxloader/**'
+      - 'src/bitmap/imageformat.cpp'
+      - 'src/public/bitmap/imageformat.h'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  asset-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sh src/devtools/test_assets.sh
