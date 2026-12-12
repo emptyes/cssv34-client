@@ -3405,6 +3405,28 @@ void CMatSystemSurface::SurfaceDebugFrame( VPANEL panel )
 			"chars %d (clipped %d), text flushes %d\n",
 			d.nFilled, d.nFilledClipped, d.nTextured, d.nTexturedClipped, d.nAlphaZero, d.nQuads, d.nNoMesh,
 			d.nChars, d.nCharsClipped, d.nTextFlushes );
+		// Panel layout as vgui2 sees it: a zero clip rect means Solve() did not run for that panel
+		// and Panel::PaintTraverse skips painting it.
+		int cx0, cy0, cx1, cy1, ax, ay;
+		ipanel()->GetClipRect( panel, cx0, cy0, cx1, cy1 );
+		ipanel()->GetAbsPos( panel, ax, ay );
+		Msg( "[surfdbg]   root clip %d %d %d %d, abs %d %d, children %d, restricted %p, paint stack %d\n",
+			cx0, cy0, cx1, cy1, ax, ay, ipanel()->GetChildCount( panel ), (void *)m_pRestrictedPanel,
+			m_PaintStateStack.Count() );
+		int nShown = 0;
+		for ( int i = GetPopupCount() - 1; i >= 0 && nShown < 3; --i )
+		{
+			VPANEL p = GetPopup( i );
+			if ( !p || !ipanel()->IsFullyVisible( p ) )
+				continue;
+			++nShown;
+			int w, h;
+			ipanel()->GetSize( p, w, h );
+			ipanel()->GetClipRect( p, cx0, cy0, cx1, cy1 );
+			ipanel()->GetAbsPos( p, ax, ay );
+			Msg( "[surfdbg]   popup %s (%s) %dx%d abs %d %d clip %d %d %d %d\n", ipanel()->GetName( p ),
+				ipanel()->GetClassName( p ), w, h, ax, ay, cx0, cy0, cx1, cy1 );
+		}
 		d.bQuadSampled = false;
 	}
 	d.nFilled = d.nFilledClipped = d.nTextured = d.nTexturedClipped = d.nAlphaZero = 0;
