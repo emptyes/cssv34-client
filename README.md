@@ -104,3 +104,29 @@ The BSP tests run the offline checker on small synthetic maps, including compres
 optional overlays and the empty occluder case seen on de_aztec. The C++ tests use the
 client's VTF image size and binary DMX table bounds checks. No game content is required.
 These tests do not load a level in the engine or deserialize complete VTF and DMX files.
+
+### Testing real files on Linux x86-64
+
+With the Linux build dependencies installed, run the following from the repository root.
+
+```sh
+cd src
+python3 waf configure -T release --disable-warns --build-games=cstrike
+python3 waf build -j"$(nproc)" --targets=vtf,dmxloader,tier0,tier1,tier2,bitmap,mathlib,vstdlib
+sh devtools/test_content.sh
+```
+
+The test downloads a map and texture from ValveSoftware/source-sdk-2013 and a binary DMX
+fixture from TeamSpen210/srctools at pinned revisions. It verifies SHA-256 checksums,
+runs the offline BSP checker, and checks decoded properties using the client VTF and DMX
+libraries. The temporary downloads are removed on exit.
+
+To check your own trusted, unpacked files after building the libraries, run these from `src/`.
+
+```sh
+python3 devtools/check_bsp.py -v /path/to/maps
+sh devtools/check_content.sh /path/to/*.vtf /path/to/*.pcf /path/to/binary.dmx
+```
+
+The second command reads complete textures and binary DMX documents. For PCF it also
+checks the particle definition root or array. It does not render textures or simulate particles.

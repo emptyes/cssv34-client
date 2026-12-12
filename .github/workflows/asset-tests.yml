@@ -8,6 +8,11 @@ on:
       - 'src/devtools/test_asset_bounds.cpp'
       - 'src/devtools/test_bsp.py'
       - 'src/devtools/check_bsp.py'
+      - 'src/devtools/check_content.cpp'
+      - 'src/devtools/check_content.sh'
+      - 'src/devtools/test_content.sh'
+      - 'src/public/vtf/**'
+      - 'src/public/dmxloader/**'
       - 'src/vtf/**'
       - 'src/dmxloader/**'
       - 'src/bitmap/imageformat.cpp'
@@ -26,3 +31,23 @@ jobs:
         with:
           persist-credentials: false
       - run: sh src/devtools/test_assets.sh
+
+  content-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++ pkg-config libsdl2-dev libfreetype-dev \
+            libfontconfig-dev libopenal-dev libjpeg-dev libpng-dev libcurl4-gnutls-dev libbz2-dev libedit-dev
+      - name: Build client libraries
+        working-directory: src
+        run: |
+          python3 waf configure -T release --disable-warns --build-games=cstrike
+          python3 waf build -j"$(nproc)" --targets=vtf,dmxloader,tier0,tier1,tier2,bitmap,mathlib,vstdlib
+      - name: Check pinned BSP, VTF and binary DMX samples
+        run: sh src/devtools/test_content.sh
