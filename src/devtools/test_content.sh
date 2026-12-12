@@ -20,7 +20,7 @@ fetch "$sdk/mod_tf/materials/logo/new_tf2_logo.vtf" new_tf2_logo.vtf \
 fetch "$tools/test_dmx/binary_v2.dmx" binary_v2.dmx \
     e9537ed25c1694ae0036751dbc9920a7fee00bb85a46a9e4b4f1653169146c86
 
-sh devtools/check_content.sh --test-legacy-cube
+sh devtools/check_content.sh --test-vtf
 
 # Check decoded properties as well as success codes.
 map=$(python3 devtools/check_bsp.py -v "$tmp/dm_lockdown.bsp") || { echo "$map"; exit 1; }

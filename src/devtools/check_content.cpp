@@ -117,6 +117,37 @@ static bool CheckLegacyCube( IVTFTexture *texture, int skip )
 	return true;
 }
 
+// A single-level image still reserves a full mip chain per frame in memory.
+// The second frame must start after the unused levels of the first frame.
+static bool CheckSingleMip( IVTFTexture *texture )
+{
+	VTFFileHeaderV7_1_t header = {};
+	memcpy( header.fileTypeString, "VTF", 4 );
+	header.version[0] = 7;
+	header.version[1] = 1;
+	header.headerSize = sizeof( header );
+	header.width = 4;
+	header.height = 2;
+	header.numFrames = 2;
+	header.imageFormat = IMAGE_FORMAT_RGBA8888;
+	header.numMipLevels = 1;
+	header.lowResImageFormat = IMAGE_FORMAT_DXT1;
+	std::vector<unsigned char> data( sizeof( header ) );
+	memcpy( data.data(), &header, sizeof( header ) );
+	data.insert( data.end(), 32, 0x11 );
+	data.insert( data.end(), 32, 0x22 );
+
+	CUtlBuffer buf( data.data(), (int)data.size(), CUtlBuffer::READ_ONLY );
+	if ( !texture->Unserialize( buf ) || texture->MipCount() != 3 || texture->FrameCount() != 2 )
+		return false;
+	for ( int frame = 0; frame < 2; ++frame )
+	{
+		if ( memcmp( texture->ImageData( frame, 0, 0 ), data.data() + sizeof( header ) + frame * 32, 32 ) )
+			return false;
+	}
+	return buf.GetBytesRemaining() == 0;
+}
+
 int main( int argc, char **argv )
 {
 	if ( argc < 2 )
@@ -124,15 +155,17 @@ int main( int argc, char **argv )
 		fprintf( stderr, "Usage: check_content file.vtf|file.pcf|binary.dmx ...\n" );
 		return 2;
 	}
-	if ( argc == 2 && !strcmp( argv[1], "--test-legacy-cube" ) )
+	if ( argc == 2 && !strcmp( argv[1], "--test-vtf" ) )
 	{
 		IVTFTexture *texture = CreateVTFTexture();
 		if ( !texture )
 			return 1;
 		bool ok = CheckLegacyCube( texture, 0 ) && CheckLegacyCube( texture, 1 );
-		DestroyVTFTexture( texture );
 		printf( "VTF 7.0 cubemap: %s\n", ok ? "OK" : "FAILED" );
-		return ok ? 0 : 1;
+		bool single = CheckSingleMip( texture );
+		printf( "VTF single mip: %s\n", single ? "OK" : "FAILED" );
+		DestroyVTFTexture( texture );
+		return ok && single ? 0 : 1;
 	}
 	int failed = 0;
 	for ( int i = 1; i < argc; ++i )

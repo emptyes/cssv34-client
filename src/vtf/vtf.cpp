@@ -722,8 +722,8 @@ bool CVTFTexture::LoadImageData( CUtlBuffer &buf, const VTFFileHeader_t &header,
 	}
 
 	// read the texture image (including mipmaps if they are there and needed.)
-	int iImageSize = ComputeFaceSize();
-	iImageSize *= m_nFaceCount * m_nFrameCount;
+	const int nFaceSize = ComputeFaceSize();
+	const int iImageSize = nFaceSize * m_nFaceCount * m_nFrameCount;
 
 	if ( !AllocateImageData( iImageSize ) )
 		return false;
@@ -748,28 +748,31 @@ bool CVTFTexture::LoadImageData( CUtlBuffer &buf, const VTFFileHeader_t &header,
 	int nGet = buf.TellGet();
 
 retryCubemapLoad:
+	// Disk order is smallest mip first, memory order is largest first.
+	// Walk backwards within a face instead of summing the mip chain for
+	// every frame and face. Even absent levels reserve space in memory.
+	int nMipOffset = nFaceSize;
 	for (int iMip = m_nMipCount; --iMip >= 0; )
 	{
-		// NOTE: This is for older versions...
+		const int iMipSize = ComputeMipSize( iMip );
+		nMipOffset -= iMipSize;
+		Assert( nMipOffset >= 0 );
 		if ( header.numMipLevels - nSkipMipLevels <= iMip )
 			continue;
 
-		int iMipSize = ComputeMipSize( iMip );
-
 		for (int iFrame = 0; iFrame < m_nFrameCount; ++iFrame)
 		{
-			for (int iFace = 0; iFace < storedFaces; ++iFace)
+			unsigned char *pFrameMip = m_pImageData + iFrame * m_nFaceCount * nFaceSize + nMipOffset;
+			for ( int iFace = 0; iFace < storedFaces; ++iFace )
 			{
-				// printf("\n tex %p mip %i frame %i face %i  size %i  buf offset %i", this, iMip, iFrame, iFace, iMipSize, buf.TellGet() );
-				unsigned char *pMipBits = ImageData( iFrame, iFace, iMip );
-				buf.Get( pMipBits, iMipSize );
+				buf.Get( pFrameMip + iFace * nFaceSize, iMipSize );
 			}
 
 			// ImageFileInfo maps the missing fallback to the last cube face.
 			if ( storedFaces < m_nFaceCount && buf.IsValid() )
 			{
-				memcpy( ImageData( iFrame, CUBEMAP_FACE_SPHEREMAP, iMip ),
-					ImageData( iFrame, CUBEMAP_FACE_DOWN, iMip ), iMipSize );
+				memcpy( pFrameMip + CUBEMAP_FACE_SPHEREMAP * nFaceSize,
+					pFrameMip + CUBEMAP_FACE_DOWN * nFaceSize, iMipSize );
 			}
 
 			// Strip out the spheremap in older versions
