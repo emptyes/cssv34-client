@@ -1810,6 +1810,9 @@ bool CDemoPlayer::StartPlayback( const char *filename, bool bAsTimeDemo )
 	m_pMaterialTimer = bAsTimeDemo ? static_cast<TimeDemoMaterial *>( materials->QueryInterface( TIMEDEMO_MATERIAL_VERSION ) ) : nullptr;
 	m_MaterialFrame = {};
 	m_PresentStats = {};
+	m_ClientPeak = {};
+	m_GlyphPeak = 0;
+	m_GlyphPeakTick = -1;
 	m_nSlowFrameCount = 0;
 	m_nTimeDemoPacketTick = -1;
 	m_nTimeDemoCurrentFrame = -1;
@@ -1871,6 +1874,17 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 			// Timing starts partway through the first frame, so its segment
 			// times don't describe the same interval as its wall clock time.
 			int frame = host_framecount - m_nTimeDemoStartFrame;
+			const int packetTick = m_nTimeDemoCurrentFrame == host_framecount ? m_nTimeDemoPacketTick : -1;
+			const bool haveClient = g_TimeDemoRender.clientFrame == host_framecount;
+			if ( frame > 0 && haveClient && client > m_ClientPeak.seconds )
+				m_ClientPeak = { frame, packetTick, client, g_TimeDemoRender.clientTimes };
+
+			const double glyphs = g_TimeDemoRender.times.seconds[TD_GLYPHS];
+			if ( frame > 0 && glyphs > m_GlyphPeak )
+			{
+				m_GlyphPeak = glyphs;
+				m_GlyphPeakTick = packetTick;
+			}
 			if ( frame > 0 && m_MaterialFrame.hasPrevious && m_MaterialFrame.previous.stages.calls )
 			{
 				const TimeDemoQueueJob &job = m_MaterialFrame.previous;
@@ -1894,9 +1908,9 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 					m_SlowFrames[i] = m_SlowFrames[i - 1];
 					--i;
 				}
-				int packetTick = m_nTimeDemoCurrentFrame == host_framecount ? m_nTimeDemoPacketTick : -1;
 				m_SlowFrames[i] = { frame, GetPlaybackTick(), packetTick, seconds, render, client, clientDLL, sound,
-					g_TimeDemoRender.times, m_MaterialFrame };
+					g_TimeDemoRender.times, haveClient ?
+						g_TimeDemoRender.clientTimes : TimeDemoTimes{}, m_MaterialFrame };
 			}
 		}
 		m_flTimeDemoLastFrameTime = flNow;
@@ -1976,6 +1990,16 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 		if ( m_PresentStats.jobs )
 			ConMsg( "Device Present: %d queued jobs, %d over 4 ms, peak %.3f ms at dem_tick %d\n",
 				m_PresentStats.jobs, m_PresentStats.over4ms, m_PresentStats.peak * 1000, m_PresentStats.peakTick );
+		if ( m_ClientPeak.frame )
+		{
+			const double *c = m_ClientPeak.passes.seconds;
+			ConMsg( "Client peak frame %d dem_tick %d: %.3f ms (read %.3f, entities %.3f, messages %.3f, packet_end %.3f, panels %.3f, spectator %.3f, glyphs %.3f, other %.3f)\n",
+				m_ClientPeak.frame, m_ClientPeak.packetTick, m_ClientPeak.seconds*1000,
+				c[TD_READ]*1000, c[TD_ENTITIES]*1000, c[TD_MESSAGES]*1000, c[TD_PACKET_END]*1000,
+				c[TD_PANELS]*1000, c[TD_SPECTATOR]*1000, c[TD_GLYPHS]*1000, c[TD_OTHER]*1000 );
+		}
+		if ( m_GlyphPeak > 0 )
+			ConMsg( "Render glyph misses peak %.3f ms at dem_tick %d\n", m_GlyphPeak*1000, m_GlyphPeakTick );
 		ConMsg( "Slowest complete frames (ms)\n" );
 		if ( !g_TimeDemoRender.hasClient )
 			ConMsg( "Client render breakdown unavailable (included in other)\n" );
@@ -1985,7 +2009,15 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 			ConMsg( "  frame %d tick %d: %.3f ms (render %.3f, client %.3f, cl_dll %.3f, sound %.3f)\n",
 				f.frame, f.tick, f.seconds * 1000.0, f.render * 1000.0, f.client * 1000.0,
 				f.clientDLL * 1000.0, f.sound * 1000.0 );
+			const double *c = f.clientPasses.seconds;
+			ConMsg( "    client stages: read %.3f, entities %.3f, messages %.3f, packet_end %.3f, panels %.3f, spectator %.3f, other %.3f\n",
+				c[TD_READ]*1000, c[TD_ENTITIES]*1000, c[TD_MESSAGES]*1000, c[TD_PACKET_END]*1000,
+				c[TD_PANELS]*1000, c[TD_SPECTATOR]*1000, c[TD_OTHER]*1000 );
 			const double *t = f.passes.seconds;
+			if ( g_TimeDemoRender.hasSurface )
+				ConMsg( "    glyph misses (ms): client %.3f, render %.3f\n", c[TD_GLYPHS]*1000, t[TD_GLYPHS]*1000 );
+			if ( t[TD_PANELS] || t[TD_SPECTATOR] )
+				ConMsg( "    render UI (ms): panels %.3f, spectator %.3f\n", t[TD_PANELS]*1000, t[TD_SPECTATOR]*1000 );
 			ConMsg( "    dem_tick %d: start %.3f, world_list %.3f, world %.3f, entity_list %.3f, opaque %.3f, translucent %.3f\n",
 				f.packetTick, t[TD_START]*1000, t[TD_WORLD_LIST]*1000, t[TD_WORLD]*1000, t[TD_ENTITY_LIST]*1000,
 				t[TD_OPAQUE]*1000, t[TD_TRANSLUCENT]*1000 );

@@ -23,6 +23,7 @@
 #include <vgui_controls/AnimationController.h>
 #include "voice_status.h"
 #include "hud_radar.h"
+#include "timedemo_render.h"
 
 using namespace vgui;
 DECLARE_HUDELEMENT( CCSMapOverview )
@@ -166,6 +167,7 @@ bool CCSSpectatorGUI::NeedsUpdate( void )
 //=============================================================================
 void CCSSpectatorGUI::ShowPanel( bool bShow )
 {
+	CTimeDemoPass timing( g_pTimeDemoRender, TD_SPECTATOR );
 	BaseClass::ShowPanel( bShow );
 
 	if ( bShow )
@@ -251,6 +253,7 @@ void CCSSpectatorGUI::UpdateAccount()
 
 void CCSSpectatorGUI::Update()
 {
+	CTimeDemoPass timing( g_pTimeDemoRender, TD_SPECTATOR );
 	C_CSPlayer *pLocalPlayer = C_CSPlayer::GetLocalCSPlayer();
 	const bool showAccount = pLocalPlayer &&
 		( pLocalPlayer->GetTeamNumber() == TEAM_TERRORIST || pLocalPlayer->GetTeamNumber() == TEAM_CT );

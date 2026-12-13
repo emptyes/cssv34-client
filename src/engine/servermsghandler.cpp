@@ -53,6 +53,8 @@
 #include "matchmaking.h"
 #endif
 
+#include "timedemo_render.h"
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -180,6 +182,7 @@ void CClientState::PacketStart( int incoming_sequence, int outgoing_acknowledged
 
 void CClientState::PacketEnd()
 {
+	CTimeDemoPass timing( &g_TimeDemoRender, TD_PACKET_END );
 	//
 	// we don't know if it is ok to save a demo message until
 	// after we have parsed the frame
@@ -763,6 +766,7 @@ bool CClientState::ProcessGameEvent(SVC_GameEvent *msg)
 
 bool CClientState::ProcessUserMessage(SVC_UserMessage *msg)
 {
+	CTimeDemoPass timing( &g_TimeDemoRender, TD_MESSAGES );
 	// buffer for incoming user message
 	ALIGN4 byte userdata[ MAX_USER_MSG_DATA ] ALIGN4_POST = { 0 };
 	bf_read userMsg( "UserMessage(read)", userdata, sizeof( userdata ) );
@@ -808,6 +812,7 @@ bool CClientState::ProcessEntityMessage(SVC_EntityMessage *msg)
 
 bool CClientState::ProcessPacketEntities( SVC_PacketEntities *msg )
 {
+	CTimeDemoPass timing( &g_TimeDemoRender, TD_ENTITIES );
 	if ( !msg->m_bIsDelta )
 	{
 		// Delta too old or is initial message

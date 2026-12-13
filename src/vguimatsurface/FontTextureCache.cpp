@@ -30,10 +30,13 @@
 #include "pixelwriter.h"
 #include "tier0/icommandline.h"
 
+#include "timedemo_render.h"
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
 extern CMatSystemSurface g_MatSystemSurface;
+extern TimeDemoRender *g_pSurfaceTimer;
 static int g_FontRenderBoundingBoxes = -1;
 
 #define TEXTURE_PAGE_WIDTH	256
@@ -230,6 +233,7 @@ bool CFontTextureCache::GetTextureForChars( vgui::HFont font, vgui::FontDrawType
 			HCacheEntry cacheHandle = m_CharCache.Find( cacheItem );
 			if ( ! m_CharCache.IsValidIndex( cacheHandle ) )
 			{
+				CTimeDemoPass timing( g_pSurfaceTimer, TD_GLYPHS );
 				// All characters must come out of the same font
 				if ( winFont != FontManager().GetFontForChar( font, wch[i] ) )
 					return false;
@@ -287,6 +291,7 @@ bool CFontTextureCache::GetTextureForChars( vgui::HFont font, vgui::FontDrawType
 		// Generate texture data for all newly-encountered characters
 		if ( numNewChars > 0 )
 		{
+			CTimeDemoPass timing( g_pSurfaceTimer, TD_GLYPHS );
 
 #ifdef _X360
 			if ( numNewChars > 1 )

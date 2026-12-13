@@ -56,6 +56,8 @@
 #include "replay/ienginereplay.h"
 #endif
 
+#include "timedemo_render.h"
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -248,6 +250,7 @@ void CBaseViewport::CreateDefaultPanels( void )
 
 void CBaseViewport::UpdateAllPanels( void )
 {
+	CTimeDemoPass timing( g_pTimeDemoRender, TD_PANELS );
 	int count = m_Panels.Count();
 
 	for (int i=0; i< count; i++ )

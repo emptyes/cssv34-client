@@ -77,6 +77,13 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   buffer swapping, `end` measures the material system's EndFrame, and `other` covers
   remaining render time. The breakdown is console-only. Use `condump` after the run.
 
+  `client stages` separates packet reading, entity updates, user messages, packet
+  completion, viewport panel refreshes and the CS spectator panel. The client peak
+  is reported even if it falls outside the five slowest frames. `glyph misses`
+  measures font atlas allocation, rasterization and upload for missing non-bitmap
+  characters. These costs are shown separately from the surrounding UI work.
+  Use matching engine, client and vguimatsurface binaries for these timings.
+
   With a matching material system, the `end` line shows the actual rendering mode
   (0 synchronous, 2 threaded) and the host time spent preparing, waiting for the
   previous job, completing resource updates, starting a queue, submitting it and

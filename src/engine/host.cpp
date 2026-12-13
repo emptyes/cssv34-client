@@ -2703,9 +2703,15 @@ void _Host_RunFrame_Client( bool framefinished )
 	tmZone( TELEMETRY_LEVEL0, TMZF_NONE, "%s %d", __FUNCTION__, framefinished );
 
 	g_HostTimes.StartFrameSegment( FRAME_SEGMENT_CLIENT );
+	const bool timed = demoplayer->IsPlayingTimeDemo();
+	if ( timed )
+		g_TimeDemoRender.Begin();
 
 	// Get any current state update from server, etc.
-	CL_ReadPackets( framefinished );
+	{
+		CTimeDemoPass timing( &g_TimeDemoRender, TD_READ );
+		CL_ReadPackets( framefinished );
+	}
 
 #if defined( VOICE_OVER_IP )
 	// Send any enqueued voice data to the server
@@ -2726,6 +2732,8 @@ void _Host_RunFrame_Client( bool framefinished )
 
 	Steam3Client().RunFrame();
 
+	if ( timed )
+		g_TimeDemoRender.EndClient( host_framecount );
 	g_HostTimes.EndFrameSegment( FRAME_SEGMENT_CLIENT );
 
 	// This takes 1 usec, so it's pretty cheap...

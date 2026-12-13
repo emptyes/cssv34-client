@@ -4,12 +4,13 @@
 #include "tier0/platform.h"
 
 // Optional engine/client interface. Bump the version if the layout changes.
-#define TIMEDEMO_RENDER_VERSION "TimeDemoRender001"
+#define TIMEDEMO_RENDER_VERSION "TimeDemoRender002"
 
 enum TimeDemoPass
 {
 	TD_OTHER, TD_START, TD_WORLD_LIST, TD_WORLD, TD_ENTITY_LIST, TD_OPAQUE,
 	TD_TRANSLUCENT, TD_SHADOWS, TD_LIGHTMAPS, TD_EFFECTS, TD_VGUI, TD_SWAP, TD_END,
+	TD_READ, TD_ENTITIES, TD_MESSAGES, TD_PACKET_END, TD_PANELS, TD_SPECTATOR, TD_GLYPHS,
 	TD_COUNT
 };
 
@@ -27,6 +28,20 @@ struct TimeDemoRender
 	TimeDemoPass current;
 	bool active;
 	bool hasClient;
+	bool hasSurface;
+	TimeDemoTimes clientTimes;
+	int clientFrame;
+
+	// There may be multiple simulation ticks before the screen is drawn.
+	void EndClient( int frame )
+	{
+		End();
+		if ( clientFrame != frame )
+			clientTimes = {};
+		clientFrame = frame;
+		for ( int i = 0; i < TD_COUNT; ++i )
+			clientTimes.seconds[i] += times.seconds[i];
+	}
 
 	void Begin()
 	{

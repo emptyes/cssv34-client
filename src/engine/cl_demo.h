@@ -127,10 +127,18 @@ public:
 		int frame, tick, packetTick;
 		float seconds;
 		double render, client, clientDLL, sound;
-		TimeDemoTimes passes;
+		TimeDemoTimes passes, clientPasses;
 		TimeDemoMaterial material;
 	};
 	SlowFrame_t m_SlowFrames[5];
+	struct ClientPeak_t
+	{
+		int frame, packetTick;
+		double seconds;
+		TimeDemoTimes passes;
+	} m_ClientPeak = {};
+	double m_GlyphPeak = 0;
+	int m_GlyphPeakTick = -1;
 	TimeDemoMaterial *m_pMaterialTimer = nullptr;
 	TimeDemoMaterial m_MaterialFrame = {};
 	struct PresentStats_t

@@ -69,6 +69,8 @@ ILauncherMgr *g_pLauncherMgr = NULL;
 
 #pragma warning( default : 4706 )
 
+#include "timedemo_render.h"
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -230,6 +232,8 @@ CMatSystemSurface::~CMatSystemSurface()
 //-----------------------------------------------------------------------------
 // Connect, disconnect...
 //-----------------------------------------------------------------------------
+TimeDemoRender *g_pSurfaceTimer = nullptr;
+
 bool CMatSystemSurface::Connect( CreateInterfaceFn factory )
 {
 	if ( !BaseClass::Connect( factory ) )
@@ -272,6 +276,10 @@ bool CMatSystemSurface::Connect( CreateInterfaceFn factory )
 	if ( !vgui::VGui_InitInterfacesList( "MATSURFACE", &factory, 1 ) )
 		return false;
 
+	g_pSurfaceTimer = static_cast<TimeDemoRender *>( factory( TIMEDEMO_RENDER_VERSION, NULL ) );
+	if ( g_pSurfaceTimer )
+		g_pSurfaceTimer->hasSurface = true;
+
 #ifdef USE_SDL
 	g_pLauncherMgr = (ILauncherMgr *)factory( SDLMGR_INTERFACE_VERSION, NULL );
 #endif
@@ -281,6 +289,7 @@ bool CMatSystemSurface::Connect( CreateInterfaceFn factory )
 
 void CMatSystemSurface::Disconnect()
 {
+	g_pSurfaceTimer = nullptr;
 	g_pIInput = NULL;
 	BaseClass::Disconnect();
 }
