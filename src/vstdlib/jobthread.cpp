@@ -614,8 +614,9 @@ int CThreadPool::YieldWait( CThreadEvent **pEvents, int nEvents, bool bWaitAll, 
 
 	int result;
 	CJob *pJob;
-	// Always wait for zero milliseconds initially, to let us process jobs on this thread.
-	timeout = 0;
+	// Only poll first if the caller can help process jobs. The dedicated
+	// material queue never runs jobs on the waiting thread.
+	timeout = m_bExecOnThreadPoolThreadsOnly ? TT_INFINITE : 0;
 	while ( ( result = CThreadEvent::WaitForMultiple( nEvents, pEvents, bWaitAll, timeout ) ) == TW_TIMEOUT )
 	{
 		if ( !m_bExecOnThreadPoolThreadsOnly && m_SharedQueue.Pop( &pJob ) )
