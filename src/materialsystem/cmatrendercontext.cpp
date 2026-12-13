@@ -1548,11 +1548,17 @@ void CMatRenderContext::SyncMatrix( MaterialMatrixMode_t mode )
 //-----------------------------------------------------------------------------
 // Swap buffers
 //-----------------------------------------------------------------------------
+extern thread_local double *g_pTimeDemoPresent;
+
 void CMatRenderContext::SwapBuffers()
 {
 	g_pMorphMgr->AdvanceFrame();
 	g_pOcclusionQueryMgr->AdvanceFrame();
+	double *present = g_pTimeDemoPresent;
+	double start = present ? Plat_FloatTime() : 0;
 	g_pShaderDevice->Present();
+	if ( present )
+		*present += Plat_FloatTime() - start;
 
 #ifdef _X360
 	if ( s_bDirtyDisk )

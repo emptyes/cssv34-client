@@ -76,6 +76,13 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   `start` measures the client render-start notification, `swap` includes snapshots and
   buffer swapping, `end` measures the material system's EndFrame, and `other` covers
   remaining render time. The breakdown is console-only. Use `condump` after the run.
+
+  With a matching material system, the `end` line shows the actual rendering mode
+  (0 synchronous, 2 threaded) and the host time spent preparing, waiting for the
+  previous job, completing resource updates, starting a queue, submitting it and
+  finishing the frame. The previous job has its own recorded tick. Its `dispatch`
+  spans job creation to worker start. Its `execute` includes the time in `Present`.
+  These times overlap the host frame and must not be added to it.
 - **Crosshair.** Besides the classic settings there are `cl_crosshairgap`, `cl_crosshair_drawoutline`,
   `cl_crosshair_outlinethickness`, `cl_crosshair_t` (T-style) and `cl_crosshair_dotsize`; they are also in Options > Extra.
   All of them are client-side only.

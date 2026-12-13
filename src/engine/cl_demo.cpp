@@ -1807,6 +1807,8 @@ bool CDemoPlayer::StartPlayback( const char *filename, bool bAsTimeDemo )
  	cl.m_flNextCmdTime = net_time;
 
 	m_bTimeDemo = bAsTimeDemo;
+	m_pMaterialTimer = bAsTimeDemo ? static_cast<TimeDemoMaterial *>( materials->QueryInterface( TIMEDEMO_MATERIAL_VERSION ) ) : nullptr;
+	m_MaterialFrame = {};
 	m_nSlowFrameCount = 0;
 	m_nTimeDemoPacketTick = -1;
 	m_nTimeDemoCurrentFrame = -1;
@@ -1831,9 +1833,25 @@ bool CDemoPlayer::StartPlayback( const char *filename, bool bAsTimeDemo )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: 
-// Input  : flCurTime - 
+// Capture only the EndFrame for this timedemo frame. Older material systems
+// still run EndFrame normally without the optional breakdown.
 //-----------------------------------------------------------------------------
+void CDemoPlayer::EndMaterialFrame()
+{
+	if ( !m_pMaterialTimer )
+	{
+		materials->EndFrame();
+		return;
+	}
+
+	*m_pMaterialTimer = {};
+	m_pMaterialTimer->packetTick = m_nTimeDemoCurrentFrame == host_framecount ? m_nTimeDemoPacketTick : -1;
+	m_pMaterialTimer->active = true;
+	materials->EndFrame();
+	m_pMaterialTimer->active = false;
+	m_MaterialFrame = *m_pMaterialTimer;
+}
+
 void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double client, double clientDLL, double sound )
 {
 	m_flTotalFPSVariability += flFPSVariability;
@@ -1865,10 +1883,11 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 				}
 				int packetTick = m_nTimeDemoCurrentFrame == host_framecount ? m_nTimeDemoPacketTick : -1;
 				m_SlowFrames[i] = { frame, GetPlaybackTick(), packetTick, seconds, render, client, clientDLL, sound,
-					g_TimeDemoRender.times };
+					g_TimeDemoRender.times, m_MaterialFrame };
 			}
 		}
 		m_flTimeDemoLastFrameTime = flNow;
+		m_MaterialFrame = {};
 	}
 }
 
@@ -1957,6 +1976,18 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 			ConMsg( "    shadows %.3f, lightmaps %.3f, effects %.3f, vgui %.3f, swap %.3f, end %.3f, other %.3f\n",
 				t[TD_SHADOWS]*1000, t[TD_LIGHTMAPS]*1000, t[TD_EFFECTS]*1000, t[TD_VGUI]*1000,
 				t[TD_SWAP]*1000, t[TD_END]*1000, t[TD_OTHER]*1000 );
+			const TimeDemoMaterial &m = f.material;
+			if ( m.measured )
+			{
+				ConMsg( "    end mode %d: prepare %.3f, wait %.3f, complete %.3f, begin_queue %.3f, submit %.3f, tail %.3f\n",
+					m.mode, m.prepare*1000, m.wait*1000, m.complete*1000, m.beginQueue*1000, m.submit*1000, m.tail*1000 );
+				if ( m.hasPrevious )
+				{
+					const TimeDemoQueueJob &job = m.previous;
+					ConMsg( "    previous job dem_tick %d: dispatch %.3f, execute %.3f (present %.3f)\n",
+						job.packetTick, job.dispatch*1000, job.execute*1000, job.present*1000 );
+				}
+			}
 		}
 	}
 	bool bFileExists = g_pFileSystem->FileExists( "SourceBench.csv" );

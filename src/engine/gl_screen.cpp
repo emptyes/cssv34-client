@@ -16,6 +16,7 @@
 #include "gl_matsysiface.h"
 #include "cdll_engine_int.h"
 #include "demo.h"
+#include "cl_demo.h"
 #include "cl_main.h"
 #include "vgui_baseui_interface.h"
 #include "tier0/vcrmode.h"
@@ -326,7 +327,10 @@ void SCR_UpdateScreen( void )
 		tmZone( TELEMETRY_LEVEL0, TMZF_NONE, "materials_EndFrame" );
 
 		CTimeDemoPass timing( &g_TimeDemoRender, TD_END );
-		materials->EndFrame();
+		if ( g_TimeDemoRender.active )
+			ToClientDemoPlayer( demoplayer )->EndMaterialFrame();
+		else
+			materials->EndFrame();
 	}
 }
 

@@ -605,6 +605,7 @@ private:
 	friend CMaterialSystem *CMatLightmaps::GetMaterialSystem() const;
 
 	void ThreadExecuteQueuedContext( CMatQueuedRenderContext *pContext );
+	void TimeQueuedContext( CMatQueuedRenderContext *pContext, int packetTick, double submitted );
 
 	IThreadPool * CreateMatQueueThreadPool();
 	void DestroyMatQueueThreadPool();

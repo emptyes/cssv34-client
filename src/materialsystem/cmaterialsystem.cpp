@@ -24,6 +24,8 @@
 #include "materialsystem/imaterialproxy.h"
 #include "vstdlib/IKeyValuesSystem.h"
 #include "ctexturecompositor.h"
+#include "timedemo_material.h"
+#include <atomic>
 
 #if defined( _X360 )
 #include "xbox/xbox_console.h"
@@ -3521,6 +3523,25 @@ ConVar mat_queue_mode( "mat_queue_mode", "-1", FCVAR_ARCHIVE, "The queue/thread 
 
 ConVar mat_queue_report( "mat_queue_report", "0", FCVAR_ARCHIVE, "Report thread stalls.  Positive number will filter by stalls >= time in ms.  -1 reports all locks." );
 
+static TimeDemoMaterial s_TimeDemoMaterial = {};
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( TimeDemoMaterial, TimeDemoMaterial, TIMEDEMO_MATERIAL_VERSION, s_TimeDemoMaterial );
+
+static TimeDemoQueueJob s_QueueTime;
+static std::atomic<bool> s_HaveQueueTime( false );
+static bool s_TimedJobPending = false; // main thread only
+thread_local double *g_pTimeDemoPresent = nullptr;
+
+void CMaterialSystem::TimeQueuedContext( CMatQueuedRenderContext *pContext, int packetTick, double submitted )
+{
+	double start = Plat_FloatTime();
+	double present = 0;
+	g_pTimeDemoPresent = &present;
+	ThreadExecuteQueuedContext( pContext );
+	g_pTimeDemoPresent = nullptr;
+	s_QueueTime = { packetTick, start - submitted, Plat_FloatTime() - start, present };
+	s_HaveQueueTime.store( true, std::memory_order_release );
+}
+
 void CMaterialSystem::ThreadExecuteQueuedContext( CMatQueuedRenderContext *pContext )
 {
 #ifdef RAD_TELEMETRY_ENABLED
@@ -3596,6 +3617,24 @@ void CMaterialSystem::EndFrame( void )
 
 	Assert( m_bGeneratedConfig );
 	VPROF_BUDGET( "CMaterialSystem::EndFrame", VPROF_BUDGETGROUP_SWAP_BUFFERS );
+
+	TimeDemoMaterial &timer = s_TimeDemoMaterial;
+	const bool timed = timer.active;
+	double last = timed ? Plat_FloatTime() : 0;
+	auto mark = [&]( double &seconds )
+	{
+		if ( timed )
+		{
+			double now = Plat_FloatTime();
+			seconds += now - last;
+			last = now;
+		}
+	};
+	if ( timed )
+	{
+		timer.measured = true;
+		timer.mode = m_ThreadMode;
+	}
 
 	GetRenderContextInternal()->EndFrame();
 	   
@@ -3679,10 +3718,12 @@ void CMaterialSystem::EndFrame( void )
 		m_bForcedSingleThreaded = false;
 	}
 
+	mark( timer.prepare );
 	switch ( m_ThreadMode )
 	{
 	case MATERIAL_SINGLE_THREADED:
 		OnRenderingAsyncComplete();
+		mark( timer.complete );
 		break;
 
 	case MATERIAL_QUEUED_THREADED:
@@ -3695,9 +3736,11 @@ void CMaterialSystem::EndFrame( void )
 
 			IThreadPool* pThreadPool = CreateMatQueueThreadPool();
 
+			mark( timer.prepare );
 			if ( m_pActiveAsyncJob && !m_pActiveAsyncJob->IsFinished() )
 			{
 				m_pActiveAsyncJob->WaitForFinish(TT_INFINITE, pThreadPool);
+				mark( timer.wait );
 
 				// Sync with GPU if we had a job for it, even if it finished early on CPU!
 				if ( !IsPC() && g_config.ForceHWSync() )
@@ -3705,9 +3748,17 @@ void CMaterialSystem::EndFrame( void )
 					g_pShaderAPI->ForceHardwareSync();
 				}
 			}
+			// Only one queue job can be outstanding. Read its result after
+			// completion and before submitting the next context.
+			if ( timed && s_TimedJobPending && m_pActiveAsyncJob && s_HaveQueueTime.load( std::memory_order_acquire ) )
+			{
+				timer.previous = s_QueueTime;
+				timer.hasPrevious = true;
+			}
 			SafeRelease( m_pActiveAsyncJob );
 
 			OnRenderingAsyncComplete();
+			mark( timer.complete );
 
 			CMatQueuedRenderContext *pPrevContext = &m_QueuedRenderContexts[m_iCurQueuedContext];
 
@@ -3715,7 +3766,18 @@ void CMaterialSystem::EndFrame( void )
 			m_QueuedRenderContexts[m_iCurQueuedContext].BeginQueue( pPrevContext );
 			m_pRenderContext.Set( &m_QueuedRenderContexts[m_iCurQueuedContext] );
 
-			m_pActiveAsyncJob = new CFunctorJob( CreateFunctor( this, &CMaterialSystem::ThreadExecuteQueuedContext, pPrevContext ), "ThreadExecuteQueuedContext" );
+			mark( timer.beginQueue );
+			s_TimedJobPending = timed;
+			if ( timed )
+			{
+				s_HaveQueueTime.store( false, std::memory_order_relaxed );
+				m_pActiveAsyncJob = new CFunctorJob( CreateFunctor( this, &CMaterialSystem::TimeQueuedContext,
+					pPrevContext, timer.packetTick, Plat_FloatTime() ), "ThreadExecuteQueuedContext" );
+			}
+			else
+			{
+				m_pActiveAsyncJob = new CFunctorJob( CreateFunctor( this, &CMaterialSystem::ThreadExecuteQueuedContext, pPrevContext ), "ThreadExecuteQueuedContext" );
+			}
 			if ( IsX360() )
 			{
 				if ( m_nServiceThread >= 0 )
@@ -3725,6 +3787,7 @@ void CMaterialSystem::EndFrame( void )
 			}
 
 			pThreadPool->AddJob( m_pActiveAsyncJob );
+			mark( timer.submit );
 			break;
 		}
 
@@ -3860,6 +3923,7 @@ void CMaterialSystem::EndFrame( void )
 	}
 	Assert( m_bInFrame );
 	m_bInFrame = false;
+	mark( timer.tail );
 }
 
 void CMaterialSystem::SetInStubMode( bool bInStubMode )

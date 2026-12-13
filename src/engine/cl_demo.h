@@ -12,6 +12,7 @@
 
 #include "demofile.h"
 #include "timedemo_render.h"
+#include "timedemo_material.h"
 #include "cl_demoactionmanager.h"
 
 struct DemoCommandQueue
@@ -72,6 +73,7 @@ public: // IDemoPlayer interface implementation:
 	virtual bool	IsLoading( void );
 
 public:	// other public functions
+	void	EndMaterialFrame();
 	void	MarkFrame( float flFPSVariability, double render, double client, double clientDLL, double sound );
 	void	SetBenchframe( int tick, const char *filename );
 	void	ResyncDemoClock( void );
@@ -126,8 +128,11 @@ public:
 		float seconds;
 		double render, client, clientDLL, sound;
 		TimeDemoTimes passes;
+		TimeDemoMaterial material;
 	};
 	SlowFrame_t m_SlowFrames[5];
+	TimeDemoMaterial *m_pMaterialTimer = nullptr;
+	TimeDemoMaterial m_MaterialFrame = {};
 	int m_nSlowFrameCount = 0;
 	int m_nTimeDemoPacketTick = -1;
 
