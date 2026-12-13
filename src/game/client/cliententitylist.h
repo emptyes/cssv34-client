@@ -189,7 +189,7 @@ private:
 	struct EntityCacheInfo_t
 	{
 		// Cached off because GetClientNetworkable is called a *lot*
-		IClientNetworkable *m_pNetworkable;
+		IClientNetworkable *m_pNetworkable = nullptr;
 		unsigned short m_BaseEntitiesIndex;	// Index into m_BaseEntities (or m_BaseEntities.InvalidIndex() if none).
 	};
 

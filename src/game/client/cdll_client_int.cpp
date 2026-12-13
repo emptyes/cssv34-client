@@ -1889,6 +1889,8 @@ void CHLClient::LevelShutdown( void )
 	IGameSystem::LevelShutdownPreEntityAllSystems();
 
 	C_PhysPropClientside::DestroyAll();
+	if ( !g_DataChangedEvents.Count() )
+		g_DataChangedEvents.Purge();
 
 	modemanager->LevelShutdown();
 
@@ -2228,7 +2230,7 @@ void ProcessOnDataChangedEvents()
 		pNetworkable->OnDataChanged( pEvent->m_UpdateType );
 	}
 
-	g_DataChangedEvents.Purge();
+	g_DataChangedEvents.RemoveAll(); // Reuse nodes on the next frame.
 }
 
 

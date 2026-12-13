@@ -175,17 +175,11 @@ void C_PhysPropClientside::HitSurface( C_BaseEntity *pOther )
 	}
 }
 
-void C_PhysPropClientside::RecreateAll()
-{
-	DestroyAll();
-	if ( cl_phys_props_enable.GetInt() )
-	{
-		ParseAllEntities( engine->GetMapEntitiesString() );
-		InitializePropRespawnZones();
-	}
-}
+// Owned copy of the BSP definitions only. The engine can discard the source
+// string after level init. Always recreate the actual objects in map order.
+static CUtlVector<char> s_PropDefinitions;
 
-void C_PhysPropClientside::DestroyAll()
+static void ReleaseClientProps()
 {
 	while (s_PhysPropList.Count() > 0 )
 	{
@@ -196,6 +190,28 @@ void C_PhysPropClientside::DestroyAll()
 	{
 		C_FuncPhysicsRespawnZone *p = s_RespawnZoneList[0];
 		p->Release();
+	}
+}
+
+void C_PhysPropClientside::DestroyAll()
+{
+	ReleaseClientProps();
+	s_PropDefinitions.Purge();
+}
+
+void C_PhysPropClientside::RecreateAll()
+{
+	ReleaseClientProps();
+	if ( engine->IsInEditMode() )
+		s_PropDefinitions.Purge();
+
+	if ( cl_phys_props_enable.GetInt() )
+	{
+		if ( s_PropDefinitions.Count() )
+			ParseAllEntities( s_PropDefinitions.Base(), false );
+		else
+			ParseAllEntities( engine->GetMapEntitiesString(), !engine->IsInEditMode() );
+		InitializePropRespawnZones();
 	}
 }
 
@@ -600,7 +616,7 @@ void C_PhysPropClientside::ImpactTrace( trace_t *pTrace, int iDamageType, const 
 	OnTakeDamage( iDamage );
 }
 
-const char *C_PhysPropClientside::ParseEntity( const char *pEntData )
+const char *C_PhysPropClientside::ParseEntity( const char *pEntData, bool &relevant )
 {
 	CEntityMapData entData( (char*)pEntData );
 	char className[MAPKEY_MAXLENGTH];
@@ -612,7 +628,10 @@ const char *C_PhysPropClientside::ParseEntity( const char *pEntData )
 		Error( "classname missing from entity!\n" );
 	}
 
-	if ( !Q_strcmp( className, "prop_physics_multiplayer" ) )
+	const bool prop = !Q_strcmp( className, "prop_physics_multiplayer" );
+	const bool zone = !Q_strcmp( className, "func_proprrespawnzone" );
+	relevant = prop || zone; // Retry even if creation fails this round.
+	if ( prop )
 	{
 		// always force clientside entitis placed in maps
 		C_PhysPropClientside *pEntity = C_PhysPropClientside::CreateNew( true ); 
@@ -628,7 +647,7 @@ const char *C_PhysPropClientside::ParseEntity( const char *pEntData )
 		}
 	}
 
-	if ( !Q_strcmp( className, "func_proprrespawnzone" ) )
+	if ( zone )
 	{
 		C_FuncPhysicsRespawnZone *pEntity = new C_FuncPhysicsRespawnZone();
 
@@ -662,45 +681,45 @@ const char *C_PhysPropClientside::ParseEntity( const char *pEntData )
 }
 
 //-----------------------------------------------------------------------------
-// Purpose: Only called on BSP load. Parses and spawns all the entities in the BSP.
-// Input  : pMapData - Pointer to the entity data block to parse.
+// Purpose: On first use retain only the blocks needed by subsequent rounds.
 //-----------------------------------------------------------------------------
-void C_PhysPropClientside::ParseAllEntities(const char *pMapData)
+void C_PhysPropClientside::ParseAllEntities( const char *pMapData, bool cache )
 {
-	int nEntities = 0;
-
-	char szTokenBuffer[MAPKEY_MAXLENGTH];
-
-	//
-	//  Loop through all entities in the map data, creating each.
-	//
-	for ( ; true; pMapData = MapEntity_SkipToNextEntity(pMapData, szTokenBuffer) )
+	CUtlVector<char> definitions;
+	char token[MAPKEY_MAXLENGTH];
+	while ( pMapData )
 	{
-		//
-		// Parse the opening brace.
-		//
-		char token[MAPKEY_MAXLENGTH];
+		const char *begin = pMapData;
 		pMapData = MapEntity_ParseToken( pMapData, token );
-
-		//
-		// Check to see if we've finished or not.
-		//
-		if (!pMapData)
+		if ( !pMapData )
 			break;
 
-		if (token[0] != '{')
+		if ( token[0] != '{' )
 		{
-			Error( "MapEntity_ParseAllEntities: found %s when expecting {", token);
-			continue;
+			Error( "MapEntity_ParseAllEntities: found %s when expecting {", token );
+			return;
 		}
 
-		//
-		// Parse the entity and add it to the spawn list.
-		//
+		bool relevant = false;
+		const char *tail = ParseEntity( pMapData, relevant );
+		pMapData = MapEntity_SkipToNextEntity( tail, token );
+		if ( !pMapData )
+			return;
 
-		pMapData = ParseEntity( pMapData );
+		if ( cache && relevant )
+		{
+			// Limit persistent memory on custom maps. Fall back to the full parse.
+			if ( pMapData - begin > 1024 * 1024 - definitions.Count() )
+				cache = false;
+			else
+				definitions.AddMultipleToTail( int( pMapData - begin ), begin );
+		}
+	}
 
-		nEntities++;
+	if ( cache )
+	{
+		definitions.AddToTail( '\0' );
+		s_PropDefinitions.Swap( definitions );
 	}
 }
 

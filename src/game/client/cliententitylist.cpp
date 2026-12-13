@@ -155,18 +155,10 @@ int CClientEntityList::GetHighestEntityIndex( void )
 
 void CClientEntityList::RecomputeHighestEntityUsed( void )
 {
-	m_iMaxUsedServerIndex = -1;
-
-	// Walk backward looking for first valid index
-	int i;
-	for ( i = MAX_EDICTS - 1; i >= 0; i-- )
-	{
-		if ( GetListedEntity( i ) != NULL )
-		{
-			m_iMaxUsedServerIndex = i;
-			break;
-		}
-	}
+	// OnRemoveEntity runs before the base list clears its slot. The network
+	// cache already reflects the removal, and no higher slot can be live.
+	while ( m_iMaxUsedServerIndex >= 0 && !m_EntityCacheInfo[m_iMaxUsedServerIndex].m_pNetworkable )
+		--m_iMaxUsedServerIndex;
 }
 
 

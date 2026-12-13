@@ -92,8 +92,8 @@ public:
 
 protected:
 	
-	static void ParseAllEntities(const char *pMapData);
-	static const char *ParseEntity( const char *pEntData );
+	static void ParseAllEntities( const char *pMapData, bool cache );
+	static const char *ParseEntity( const char *pEntData, bool &relevant );
 	static void InitializePropRespawnZones(void);
 		
 public:
