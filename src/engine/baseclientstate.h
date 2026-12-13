@@ -19,6 +19,7 @@
 #include "clockdriftmgr.h"
 #include "convar.h"
 #include "cl_bounded_cvars.h"
+#include "bitvec.h"
 
 
  // Only send this many requests before timing out.
@@ -208,6 +209,9 @@ public:
 	int			m_nMaxClients;		// max clients on server
 
 	PackedEntity	*m_pEntityBaselines[2][MAX_EDICTS];	// storing entity baselines
+	// Either side may be the source after a lost ack. A write to either
+	// snapshot marks the slot until the next successful synchronization.
+	CBitVec<MAX_EDICTS> m_DirtyEntityBaselines;
 		
 	// This stuff manages the receiving of data tables and instantiating of client versions
 	// of server-side classes.

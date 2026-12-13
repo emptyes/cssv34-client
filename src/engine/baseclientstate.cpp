@@ -1635,6 +1635,7 @@ PackedEntity *CBaseClientState::GetEntityBaseline(int iBaseline, int nEntityInde
 
 void CBaseClientState::FreeEntityBaselines()
 {
+	m_DirtyEntityBaselines.ClearAll();
 	for ( int i=0; i<2; i++ )
 	{
 		for ( int j=0; j<MAX_EDICTS; j++ )
@@ -1667,14 +1668,15 @@ void CBaseClientState::SetEntityBaseline(int iBaseline, ClientClass *pClientClas
 
 	// Copy out the data we just decoded.
 	entitybl->AllocAndCopyPadded( packedData, length );
+	m_DirtyEntityBaselines.Set( index );
 }
 
 void CBaseClientState::CopyEntityBaseline( int iFrom, int iTo )
 {
 	Assert ( iFrom != iTo );
-	
 
-	for ( int i=0; i<MAX_EDICTS; i++ )
+	for ( int i = m_DirtyEntityBaselines.FindNextSetBit( 0 ); i >= 0;
+		  i = m_DirtyEntityBaselines.FindNextSetBit( i + 1 ) )
 	{
 		PackedEntity *blfrom = m_pEntityBaselines[iFrom][i];
 		PackedEntity *blto = m_pEntityBaselines[iTo][i];
@@ -1689,6 +1691,7 @@ void CBaseClientState::CopyEntityBaseline( int iFrom, int iTo )
 				delete m_pEntityBaselines[iTo][i];
 				m_pEntityBaselines[iTo][i] = NULL;
 			}
+			m_DirtyEntityBaselines.Clear( i );
 			continue;
 		}
 
@@ -1707,7 +1710,8 @@ void CBaseClientState::CopyEntityBaseline( int iFrom, int iTo )
 		blto->m_nEntityIndex	= blfrom->m_nEntityIndex; 
 		blto->m_pClientClass	= blfrom->m_pClientClass;
 		blto->m_pServerClass	= blfrom->m_pServerClass;
-		blto->AllocAndCopyPadded( blfrom->GetData(), blfrom->GetNumBytes() );
+		if ( blto->AllocAndCopyPadded( blfrom->GetData(), blfrom->GetNumBytes() ) )
+			m_DirtyEntityBaselines.Clear( i );
 	}
 }
 
