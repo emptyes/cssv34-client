@@ -77,6 +77,8 @@
 // Projective textures
 #include "C_Env_Projected_Texture.h"
 
+#include "timedemo_render.h"
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -1423,7 +1425,10 @@ void CViewRender::ViewDrawScene( bool bDrew3dSkybox, SkyboxVisibility_t nSkyboxV
 
 	// Draw client side effects
 	// NOTE: These are not sorted against the rest of the frame
-	clienteffects->DrawEffects( gpGlobals->frametime );	
+	{
+		CTimeDemoPass timing( g_pTimeDemoRender, TD_EFFECTS );
+		clienteffects->DrawEffects( gpGlobals->frametime );
+	}
 
 	// Mark the frame as locked down for client fx additions
 	SetFXCreationAllowed( false );
@@ -3357,6 +3362,7 @@ void CRendering3dView::UpdateRenderablesOpacity()
 void CRendering3dView::BuildWorldRenderLists( bool bDrawEntities, int iForceViewLeaf /* = -1 */, 
 	bool bUseCacheIfEnabled /* = true */, bool bShadowDepth /* = false */, float *pReflectionWaterHeight /*= NULL*/ )
 {
+	CTimeDemoPass timing( g_pTimeDemoRender, TD_WORLD_LIST );
 	VPROF_BUDGET( "BuildWorldRenderLists", VPROF_BUDGETGROUP_WORLD_RENDERING );
 
     // @MULTICORE (toml 8/18/2006): to address....
@@ -3453,6 +3459,7 @@ static inline void UpdateBrushModelLightmap( IClientRenderable *pEnt )
 
 void CRendering3dView::BuildRenderableRenderLists( int viewID )
 {
+	CTimeDemoPass timing( g_pTimeDemoRender, TD_ENTITY_LIST );
 	MDLCACHE_CRITICAL_SECTION();
 
 	if ( viewID != VIEW_SHADOW_DEPTH_TEXTURE )
@@ -3517,6 +3524,7 @@ void CRendering3dView::BuildRenderableRenderLists( int viewID )
 //-----------------------------------------------------------------------------
 void CRendering3dView::DrawWorld( float waterZAdjust )
 {
+	CTimeDemoPass timing( g_pTimeDemoRender, TD_WORLD );
 	VPROF_INCREMENT_COUNTER( "RenderWorld", 1 );
 	VPROF_BUDGET( "DrawWorld", VPROF_BUDGETGROUP_WORLD_RENDERING );
 	if( !r_drawopaqueworld.GetBool() )
@@ -3917,6 +3925,7 @@ static void DrawOpaqueRenderables_Range( CClientRenderablesList::CEntry *pEntiti
 
 void CRendering3dView::DrawOpaqueRenderables( ERenderDepthMode DepthMode )
 {
+	CTimeDemoPass timing( g_pTimeDemoRender, TD_OPAQUE );
 	VPROF_BUDGET("CViewRender::DrawOpaqueRenderables", "DrawOpaqueRenderables" );
 
 	if( !r_drawopaquerenderables.GetBool() )
@@ -3986,7 +3995,10 @@ void CRendering3dView::DrawOpaqueRenderables( ERenderDepthMode DepthMode )
 			// Ropes and particles
 			//
 			RopeManager()->DrawRenderCache( bShadowDepth );
-			g_pParticleSystemMgr->DrawRenderCache( bShadowDepth );
+			{
+				CTimeDemoPass timing( g_pTimeDemoRender, TD_EFFECTS );
+				g_pParticleSystemMgr->DrawRenderCache( bShadowDepth );
+			}
 
 			return;
 		}
@@ -4130,7 +4142,10 @@ void CRendering3dView::DrawOpaqueRenderables( ERenderDepthMode DepthMode )
 	// Ropes and particles
 	//
 	RopeManager()->DrawRenderCache( DepthMode );
-	g_pParticleSystemMgr->DrawRenderCache( DepthMode );
+	{
+		CTimeDemoPass timing( g_pTimeDemoRender, TD_EFFECTS );
+		g_pParticleSystemMgr->DrawRenderCache( DepthMode );
+	}
 }
 
 
@@ -4481,6 +4496,7 @@ void CRendering3dView::DrawTranslucentRenderablesNoWorld( bool bInSkybox )
 //-----------------------------------------------------------------------------
 void CRendering3dView::DrawNoZBufferTranslucentRenderables( void )
 {
+	CTimeDemoPass timing( g_pTimeDemoRender, TD_TRANSLUCENT );
 	VPROF( "CViewRender::DrawNoZBufferTranslucentRenderables" );
 
 	// Already drawn exactly once by this view's smoke-aware translucent pass.
@@ -4523,6 +4539,7 @@ void CRendering3dView::DrawNoZBufferTranslucentRenderables( void )
 //-----------------------------------------------------------------------------
 void CRendering3dView::DrawTranslucentRenderables( bool bInSkybox, bool bShadowDepth )
 {
+	CTimeDemoPass timing( g_pTimeDemoRender, TD_TRANSLUCENT );
 	m_bSmokeHandlesNoZ = false;
 	const ClientWorldListInfo_t& info = *m_pWorldListInfo;
 

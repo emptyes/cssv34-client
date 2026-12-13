@@ -35,6 +35,8 @@
 #include "r_decal.h"
 #include "cl_main.h"
 
+#include "timedemo_render.h"
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -816,6 +818,7 @@ void CRender::UpdateBrushModelLightmap( model_t *model, IClientRenderable *pRend
 
 void CRender::EndUpdateLightmaps( void )
 {
+	CTimeDemoPass timing( &g_TimeDemoRender, TD_LIGHTMAPS );
 	Assert( m_iLightmapUpdateDepth > 0 );
 	if ( --m_iLightmapUpdateDepth == 0 )
 	{

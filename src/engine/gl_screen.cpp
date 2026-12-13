@@ -32,8 +32,13 @@
 #endif
 #include "tier0/vprof.h"
 
+#include "timedemo_render.h"
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
+
+TimeDemoRender g_TimeDemoRender = {};
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( TimeDemoRender, TimeDemoRender, TIMEDEMO_RENDER_VERSION, g_TimeDemoRender );
 
 // In other C files.
 extern bool V_CheckGamma( void );
@@ -258,10 +263,14 @@ void SCR_UpdateScreen( void )
 	materials->BeginFrame( host_frametime );
 	{
 		tmZone( TELEMETRY_LEVEL0, TMZF_NONE, "EngineVGui_Simulate" );
+		CTimeDemoPass timing( &g_TimeDemoRender, TD_VGUI );
 		EngineVGui()->Simulate();
 	}
 
-	ClientDLL_FrameStageNotify( FRAME_RENDER_START );
+	{
+		CTimeDemoPass timing( &g_TimeDemoRender, TD_START );
+		ClientDLL_FrameStageNotify( FRAME_RENDER_START );
+	}
 
 	// Simulation meant to occur before any views are rendered
 	// This needs to happen before the client DLL is called because the client DLL depends on 
@@ -280,7 +289,10 @@ void SCR_UpdateScreen( void )
 	// Draw world, etc.
 	V_RenderView();
 
-	CL_TakeSnapshotAndSwap();
+	{
+		CTimeDemoPass timing( &g_TimeDemoRender, TD_SWAP );
+		CL_TakeSnapshotAndSwap();
+	}
 
 #if defined( REPLAY_ENABLED )
 	if ( g_pReplay )
@@ -313,6 +325,7 @@ void SCR_UpdateScreen( void )
 	{
 		tmZone( TELEMETRY_LEVEL0, TMZF_NONE, "materials_EndFrame" );
 
+		CTimeDemoPass timing( &g_TimeDemoRender, TD_END );
 		materials->EndFrame();
 	}
 }

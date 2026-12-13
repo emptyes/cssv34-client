@@ -1382,6 +1382,7 @@ netpacket_t *CDemoPlayer::ReadPacket( void )
 	{
 		// remember last frame we read a dem_packet update
 		m_nTimeDemoCurrentFrame = host_framecount;
+		m_nTimeDemoPacketTick = tick;
 	}
 	
 	int inseq, outseqack, outseq = 0;
@@ -1807,6 +1808,7 @@ bool CDemoPlayer::StartPlayback( const char *filename, bool bAsTimeDemo )
 
 	m_bTimeDemo = bAsTimeDemo;
 	m_nSlowFrameCount = 0;
+	m_nTimeDemoPacketTick = -1;
 	m_nTimeDemoCurrentFrame = -1;
 	m_nTimeDemoStartFrame = -1;
 
@@ -1861,7 +1863,9 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 					m_SlowFrames[i] = m_SlowFrames[i - 1];
 					--i;
 				}
-				m_SlowFrames[i] = { frame, GetPlaybackTick(), seconds, render, client, clientDLL, sound };
+				int packetTick = m_nTimeDemoCurrentFrame == host_framecount ? m_nTimeDemoPacketTick : -1;
+				m_SlowFrames[i] = { frame, GetPlaybackTick(), packetTick, seconds, render, client, clientDLL, sound,
+					g_TimeDemoRender.times };
 			}
 		}
 		m_flTimeDemoLastFrameTime = flNow;
@@ -1938,12 +1942,21 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 	if ( m_nSlowFrameCount )
 	{
 		ConMsg( "Slowest complete frames (ms)\n" );
+		if ( !g_TimeDemoRender.hasClient )
+			ConMsg( "Client render breakdown unavailable (included in other)\n" );
 		for ( int i = 0; i < m_nSlowFrameCount; ++i )
 		{
 			const SlowFrame_t &f = m_SlowFrames[i];
 			ConMsg( "  frame %d tick %d: %.3f ms (render %.3f, client %.3f, cl_dll %.3f, sound %.3f)\n",
 				f.frame, f.tick, f.seconds * 1000.0, f.render * 1000.0, f.client * 1000.0,
 				f.clientDLL * 1000.0, f.sound * 1000.0 );
+			const double *t = f.passes.seconds;
+			ConMsg( "    dem_tick %d: start %.3f, world_list %.3f, world %.3f, entity_list %.3f, opaque %.3f, translucent %.3f\n",
+				f.packetTick, t[TD_START]*1000, t[TD_WORLD_LIST]*1000, t[TD_WORLD]*1000, t[TD_ENTITY_LIST]*1000,
+				t[TD_OPAQUE]*1000, t[TD_TRANSLUCENT]*1000 );
+			ConMsg( "    shadows %.3f, lightmaps %.3f, effects %.3f, vgui %.3f, swap %.3f, end %.3f, other %.3f\n",
+				t[TD_SHADOWS]*1000, t[TD_LIGHTMAPS]*1000, t[TD_EFFECTS]*1000, t[TD_VGUI]*1000,
+				t[TD_SWAP]*1000, t[TD_END]*1000, t[TD_OTHER]*1000 );
 		}
 	}
 	bool bFileExists = g_pFileSystem->FileExists( "SourceBench.csv" );

@@ -170,12 +170,15 @@ extern vgui::IInputInternal *g_InputInternal;
 #include "sixense/in_sixense.h"
 #endif
 
+#include "timedemo_render.h"
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
 extern IClientMode *GetClientModeNormal();
 
 // IF YOU ADD AN INTERFACE, EXTERN IT IN THE HEADER FILE.
+TimeDemoRender *g_pTimeDemoRender = nullptr;
 IVEngineClient	*engine = NULL;
 IVModelRender *modelrender = NULL;
 IVEfx *effects = NULL;
@@ -877,6 +880,9 @@ int CHLClient::Init( CreateInterfaceFn appSystemFactory, CreateInterfaceFn physi
 	gpGlobals = pGlobals;
 
 	ConnectTier1Libraries( &appSystemFactory, 1 );
+	g_pTimeDemoRender = static_cast<TimeDemoRender *>( appSystemFactory( TIMEDEMO_RENDER_VERSION, NULL ) );
+	if ( g_pTimeDemoRender )
+		g_pTimeDemoRender->hasClient = true;
 	ConnectTier2Libraries( &appSystemFactory, 1 );
 	ConnectTier3Libraries( &appSystemFactory, 1 );
 
@@ -1348,6 +1354,10 @@ static ConCommand cl_demo_trace( "cl_demo_trace", DemoPlaybackTraceCommand,
 //-----------------------------------------------------------------------------
 void CHLClient::Shutdown( void )
 {
+	if ( g_pTimeDemoRender )
+		g_pTimeDemoRender->hasClient = false;
+	g_pTimeDemoRender = nullptr;
+
 	hudmgr.Shutdown();
 
     if (g_pAchievementsAndStatsInterface)

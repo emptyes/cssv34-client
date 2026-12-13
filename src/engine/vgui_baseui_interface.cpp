@@ -102,6 +102,8 @@
 #include "replay_internal.h"
 #endif
 
+#include "timedemo_render.h"
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -1833,6 +1835,7 @@ void CEngineVGui::BackwardCompatibility_Paint()
 //-----------------------------------------------------------------------------
 void CEngineVGui::Paint( PaintMode_t mode )
 {
+	CTimeDemoPass timing( &g_TimeDemoRender, TD_VGUI );
 	VPROF_BUDGET( "CEngineVGui::Paint", VPROF_BUDGETGROUP_OTHER_VGUI );
 
 	g_ClientDLL->DrawUI();

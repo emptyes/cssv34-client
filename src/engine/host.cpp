@@ -2783,6 +2783,8 @@ void _Host_RunFrame_Render()
 
 	// update video if not running in background
 	g_HostTimes.StartFrameSegment( FRAME_SEGMENT_RENDER );
+	if ( demoplayer->IsPlayingTimeDemo() )
+		g_TimeDemoRender.Begin();
 
 	CL_LatchInterpolationAmount();
 
@@ -2797,6 +2799,8 @@ void _Host_RunFrame_Render()
 		CL_DecayLights ();
 	}
 
+	if ( g_TimeDemoRender.active )
+		g_TimeDemoRender.End();
 	g_HostTimes.EndFrameSegment( FRAME_SEGMENT_RENDER );
 
 	saverestore->OnFrameRendered();

@@ -11,6 +11,7 @@
 #endif
 
 #include "demofile.h"
+#include "timedemo_render.h"
 #include "cl_demoactionmanager.h"
 
 struct DemoCommandQueue
@@ -121,12 +122,14 @@ public:
 	// Only retain the slowest complete frames. No file I/O during playback.
 	struct SlowFrame_t
 	{
-		int frame, tick;
+		int frame, tick, packetTick;
 		float seconds;
 		double render, client, clientDLL, sound;
+		TimeDemoTimes passes;
 	};
 	SlowFrame_t m_SlowFrames[5];
 	int m_nSlowFrameCount = 0;
+	int m_nTimeDemoPacketTick = -1;
 
 	int				m_nTimeDemoCurrentFrame; // last frame we read a packet
 	

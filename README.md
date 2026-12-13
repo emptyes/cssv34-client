@@ -70,6 +70,12 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   with the playback tick and time spent in rendering, client processing, client DLL updates
   and audio. These are elapsed times on the host thread, including waits. They cover only
   part of the frame and do not measure GPU execution time.
+  Each entry includes the recorded packet tick (`dem_tick`, -1 if no packet was read)
+  and a breakdown of rendering in milliseconds. Use matching engine and client builds
+  for the full breakdown. Nested passes count only toward the innermost category.
+  `start` measures the client render-start notification, `swap` includes snapshots and
+  buffer swapping, `end` measures the material system's EndFrame, and `other` covers
+  remaining render time. The breakdown is console-only. Use `condump` after the run.
 - **Crosshair.** Besides the classic settings there are `cl_crosshairgap`, `cl_crosshair_drawoutline`,
   `cl_crosshair_outlinethickness`, `cl_crosshair_t` (T-style) and `cl_crosshair_dotsize`; they are also in Options > Extra.
   All of them are client-side only.
