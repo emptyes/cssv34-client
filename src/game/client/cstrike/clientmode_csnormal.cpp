@@ -261,6 +261,15 @@ void CCSModeManager::LevelInit( const char *newmap )
 			if ( font != vgui::INVALID_FONT )
 				vgui::surface()->PrecacheFontCharacters( font, nullptr );
 		}
+
+		// Console history uses the base VGUI scheme, independently of ChatFont.
+		vgui::IScheme *base = vgui::scheme()->GetIScheme( vgui::scheme()->GetDefaultScheme() );
+		if ( base )
+		{
+			vgui::HFont console = base->GetFont( "ConsoleText", false );
+			if ( console != vgui::INVALID_FONT )
+				vgui::surface()->PrecacheFontCharacters( console, L"\u2605\u2606" );
+		}
 	}
 
 	SetBuyData( cl_autobuy, "autobuy.txt" );

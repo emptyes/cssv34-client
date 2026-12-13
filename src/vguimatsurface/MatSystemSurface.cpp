@@ -2118,7 +2118,10 @@ void CMatSystemSurface::ClearTemporaryFontCache( void )
 //-----------------------------------------------------------------------------
 void CMatSystemSurface::PrecacheFontCharacters( HFont font, const wchar_t *pCharacterString )
 {
-	wchar_t *pCommonChars = L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789,.!:-/%";
+	// Player names can trigger a costly fallback rasterization on first use.
+	// Keep the ASCII batches intact and use the normal face selection below.
+	const wchar_t *pCommonChars = L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789,.!:-/%"
+		L"\u2605\u2606";
 	MAT_FUNC;
 
 	if ( !pCharacterString || !pCharacterString[0] )

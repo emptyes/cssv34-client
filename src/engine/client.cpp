@@ -760,7 +760,7 @@ public:
 		return false;
 	}
 
-	void Remember( const char *level, const char *name )
+	void Remember( const char *level, const char *name, double elapsed )
 	{
 		const char *extension = V_GetFileExtension( name );
 		if ( !level[0] || Q_strlen( level ) >= sizeof( m_Level ) ||
@@ -769,26 +769,45 @@ public:
 		if ( Q_strcmp( level, m_Level ) )
 		{
 			Q_strncpy( m_Level, level, sizeof( m_Level ) );
-			m_Count = m_Next = 0;
+			m_Count = 0;
 		}
-		if ( Contains( level, name ) )
-			return;
-		Q_strncpy( m_Names[m_Next], name, MAX_PATH );
-		m_Next = ( m_Next + 1 ) % ARRAYSIZE( m_Names );
+		// Prefer the most expensive misses, independent of encounter order.
+		// Keep the maximum so a warm lookup never demotes a cold stall.
+		int cheapest = 0;
+		for ( int i = 0; i < m_Count; ++i )
+		{
+			if ( !Q_strcmp( name, m_Names[i] ) )
+			{
+				if ( elapsed > m_Cost[i] )
+					m_Cost[i] = elapsed;
+				return;
+			}
+			if ( m_Cost[i] < m_Cost[cheapest] )
+				cheapest = i;
+		}
+
+		int slot = cheapest;
 		if ( m_Count < ARRAYSIZE( m_Names ) )
-			++m_Count;
+			slot = m_Count++;
+		else if ( elapsed <= m_Cost[slot] )
+			return;
+
+		Q_strncpy( m_Names[slot], name, MAX_PATH );
+		m_Cost[slot] = elapsed;
 	}
 
 private:
 	char m_Level[MAX_PATH];
-	char m_Names[16][MAX_PATH];
-	int m_Count, m_Next;
+	enum { MAX_LEARNED_MODELS = 16 };
+	char m_Names[MAX_LEARNED_MODELS][MAX_PATH];
+	double m_Cost[MAX_LEARNED_MODELS];
+	int m_Count;
 };
 
 static CSlowModelHistory s_SlowModels = {};
 static int s_nLearnedPreloads;
 static ConVar cl_preload_slow_models( "cl_preload_slow_models", "1", FCVAR_NONE,
-	"Preload up to 16 models that stalled this map for at least 0.5 ms earlier in this session." );
+	"Preload up to 16 costliest model misses on this map (at least 0.125 ms this session)." );
 
 //-----------------------------------------------------------------------------
 // Purpose: 
@@ -845,8 +864,8 @@ model_t *CClientState::GetModel( int index )
 		++g_TimeDemoRender.times.post.misses;
 		g_TimeDemoRender.times.post.lazyLoad += elapsed;
 	}
-	if ( m && learn && elapsed >= 0.0005 )
-		s_SlowModels.Remember( m_szLevelFileName, name );
+	if ( m && learn && elapsed >= 0.000125 )
+		s_SlowModels.Remember( m_szLevelFileName, name, elapsed );
 	if ( !m )
 	{
 		const CPrecacheUserData *data = CL_GetPrecacheUserData( m_pModelPrecacheTable, index );
