@@ -2478,7 +2478,8 @@ void CMatSystemSurface::DrawPrintText(const wchar_t *text, int iTextLen, FontDra
 			// get the character texture from the cache
 			int iTexId = 0;
 			float *texCoords = NULL;
-			if (!g_FontTextureCache.GetTextureForChar(m_hCurrentFont, drawType, ch, &iTexId, &texCoords))
+			if ( !g_FontTextureCache.GetTextureForChars( m_hCurrentFont, drawType, text + i,
+				&iTexId, &texCoords, 1, iTextLen - i, bUnderlined ) )
 				continue;
 
 			Assert( texCoords );
