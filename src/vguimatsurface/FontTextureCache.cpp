@@ -16,7 +16,6 @@
 #else
 #error
 #endif
-#include <wctype.h>
 #include "FontTextureCache.h"
 #include "MatSystemSurface.h"
 #include <vgui_surfacelib/BitmapFont.h>
@@ -130,7 +129,7 @@ bool CFontTextureCache::GetTextureForChar( vgui::HFont font, vgui::FontDrawType_
 //-----------------------------------------------------------------------------
 // Purpose: returns the texture info for the given chars & font
 //-----------------------------------------------------------------------------
-bool CFontTextureCache::GetTextureForChars( vgui::HFont font, vgui::FontDrawType_t type, const wchar_t *wch, int *textureID, float **texCoords, int numChars, int textRemaining, bool underlined )
+bool CFontTextureCache::GetTextureForChars( vgui::HFont font, vgui::FontDrawType_t type, const wchar_t *wch, int *textureID, float **texCoords, int numChars )
 {
 	Assert( wch && textureID && texCoords );
 	Assert( numChars >= 1 );
@@ -238,40 +237,6 @@ bool CFontTextureCache::GetTextureForChars( vgui::HFont font, vgui::FontDrawType
 			HCacheEntry cacheHandle = m_CharCache.Find( cacheItem );
 			if ( ! m_CharCache.IsValidIndex( cacheHandle ) )
 			{
-				// DrawPrintText requests just the first glyph. Only on a real
-				// miss, collect the rest of this face's run for one atlas pass.
-				// Draw order, kerning and fallback selection remain per character.
-				if ( IsPC() && numChars == 1 && textRemaining > 1 )
-				{
-					wchar_t run[64] = { wch[0] };
-					int count = 1;
-					for ( int j = 1; j < textRemaining && j < ARRAYSIZE( run ); ++j )
-					{
-						const wchar_t ch = wch[j];
-						if ( !underlined && iswspace( ch ) )
-							continue;
-						if ( FontManager().GetFontForChar( font, ch ) != winFont )
-							break;
-						run[count++] = ch;
-					}
-					if ( count > 1 )
-					{
-						int ids[64];
-						float *coords[64];
-						if ( !GetTextureForChars( font, type, run, ids, coords, count ) )
-							return false;
-						// Inserts can move the tree storage. Resolve the first
-						// glyph again instead of retaining a pointer into it.
-						cacheHandle = m_CharCache.Find( cacheItem );
-						if ( !m_CharCache.IsValidIndex( cacheHandle ) )
-							return false;
-						m_RecentGlyphs[slot] = cacheHandle;
-						textureID[0] = ids[0];
-						texCoords[0] = m_CharCache[cacheHandle].texCoords;
-						return true;
-					}
-				}
-
 				CTimeDemoPass timing( g_pSurfaceTimer, TD_GLYPHS );
 				// All characters must come out of the same font
 				if ( i && winFont != FontManager().GetFontForChar( font, wch[i] ) )

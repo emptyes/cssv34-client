@@ -515,25 +515,6 @@ void CHud::Shutdown( void )
 //-----------------------------------------------------------------------------
 void CHud::LevelInit( void )
 {
-#ifdef CSTRIKE_DLL
-	// Use registered icon glyphs, including custom schemes. Limit the work
-	// per level and avoid scanning entire symbol fonts.
-	if ( IsPC() )
-	{
-		int remaining = 32;
-		for ( int i = m_Icons.First(); remaining && m_Icons.IsValidIndex( i ); i = m_Icons.Next( i ) )
-		{
-			CHudTexture *icon = m_Icons[i];
-			if ( !icon || !icon->bRenderUsingFont || icon->hFont == vgui::INVALID_FONT ||
-				!icon->cCharacterInFont || icon->rc.bottom < 64 || icon->rc.bottom >= 256 )
-				continue;
-			const wchar_t glyph[] = { (wchar_t)icon->cCharacterInFont, 0 };
-			vgui::surface()->PrecacheFontCharacters( icon->hFont, glyph );
-			--remaining;
-		}
-	}
-#endif
-
 	// Tell all the registered hud elements to LevelInit
 	for ( int i = 0; i < m_HudList.Size(); i++ )
 	{

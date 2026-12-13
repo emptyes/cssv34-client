@@ -98,8 +98,6 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   one map and records successful in-game loads taking at least 0.5 ms. Use
   `cl_preload_slow_models 0` to disable learning and reuse. The command-line
   options `-nopreload` and `-nopreloadmodels` still override model preloading.
-  The HUD uses the chat panel scheme for warmup. DrawPrintText batches atlas
-  misses within a single font face, looking ahead at most 64 characters.
   Use matching engine, client, materialsystem and vguimatsurface binaries.
 
   With a matching material system, the `end` line shows the actual rendering mode

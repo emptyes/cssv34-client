@@ -1703,26 +1703,6 @@ void CBaseHudChat::LevelInit( const char *newmap )
 {
 	Clear();
 
-#ifdef CSTRIKE_DLL
-	// Chat history uses its own scheme, independent of the viewport.
-	if ( IsPC() && GetChatHistory() )
-	{
-		vgui::IScheme *scheme = vgui::scheme()->GetIScheme( GetChatHistory()->GetScheme() );
-		vgui::HFont font = scheme ? scheme->GetFont( "ChatFont", IsAndroid() ) : vgui::INVALID_FONT;
-		if ( font != vgui::INVALID_FONT )
-		{
-			vgui::surface()->PrecacheFontCharacters( font, nullptr );
-			vgui::surface()->PrecacheFontCharacters( font, L"()[]_+@#?=|*<>\x2605\x0401\x0451" );
-			// Cyrillic U+0410..U+044F, plus both forms of Yo above.
-			wchar_t cyrillic[65];
-			for ( int i = 0; i < 64; ++i )
-				cyrillic[i] = (wchar_t)( 0x0410 + i );
-			cyrillic[64] = 0;
-			vgui::surface()->PrecacheFontCharacters( font, cyrillic );
-		}
-	}
-#endif
-
 	//=============================================================================
 	// HPE_BEGIN:
 	// [pfreese] initialize new chat filters to defaults. We do this because
