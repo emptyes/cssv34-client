@@ -2911,15 +2911,6 @@ ConVar mat_forcelostdevice( "mat_forcelostdevice", "0" );
 void CShaderDeviceDx8::CheckDeviceLost( bool bOtherAppInitializing )
 {
 #if !defined( _X360 )
-	// FIXME: We could also queue up if WM_SIZE changes and look at that
-	// but that seems to only make sense if we have resizable windows where 
-	// we do *not* allocate buffers as large as the entire current video mode
-	// which we're not doing
-#ifdef _WIN32
-	m_bIsMinimized = ( static_cast<BOOL>(IsIconic( ( HWND )m_hWnd )) == (BOOL)TRUE );
-#else
-	m_bIsMinimized = ( IsIconic( (VD3DHWND)m_hWnd ) == TRUE );
-#endif
 	m_bOtherAppInitializing = bOtherAppInitializing;
 
 #ifdef _DEBUG
@@ -2941,6 +2932,12 @@ void CShaderDeviceDx8::CheckDeviceLost( bool bOtherAppInitializing )
 	else
 #endif
 	{
+		// In the healthy D3D9Ex path above, only Present needs the window state.
+#ifdef _WIN32
+		m_bIsMinimized = ( static_cast<BOOL>(IsIconic( ( HWND )m_hWnd )) == (BOOL)TRUE );
+#else
+		m_bIsMinimized = ( IsIconic( (VD3DHWND)m_hWnd ) == TRUE );
+#endif
 		RECORD_COMMAND( DX8_TEST_COOPERATIVE_LEVEL, 0 );
 		hr = Dx9Device()->TestCooperativeLevel();
 	}
@@ -3575,7 +3572,9 @@ void CShaderDeviceDx8::Present()
 		}
 	}
 
-	UpdatePresentStats();
+	// These counters are reset on entering non-interactive mode.
+	if ( !IsPC() || InNonInteractiveMode() )
+		UpdatePresentStats();
 
 #ifdef SHADERDEVICE_FLIPEX_SUPPORT
 	// Report the presentation mode in the first frames of the game, when the console exists (the device
