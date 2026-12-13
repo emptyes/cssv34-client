@@ -1809,6 +1809,7 @@ bool CDemoPlayer::StartPlayback( const char *filename, bool bAsTimeDemo )
 	m_bTimeDemo = bAsTimeDemo;
 	m_pMaterialTimer = bAsTimeDemo ? static_cast<TimeDemoMaterial *>( materials->QueryInterface( TIMEDEMO_MATERIAL_VERSION ) ) : nullptr;
 	m_MaterialFrame = {};
+	m_PresentStats = {};
 	m_nSlowFrameCount = 0;
 	m_nTimeDemoPacketTick = -1;
 	m_nTimeDemoCurrentFrame = -1;
@@ -1870,6 +1871,18 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 			// Timing starts partway through the first frame, so its segment
 			// times don't describe the same interval as its wall clock time.
 			int frame = host_framecount - m_nTimeDemoStartFrame;
+			if ( frame > 0 && m_MaterialFrame.hasPrevious && m_MaterialFrame.previous.stages.calls )
+			{
+				const TimeDemoQueueJob &job = m_MaterialFrame.previous;
+				++m_PresentStats.jobs;
+				if ( job.stages.api > 0.004 )
+					++m_PresentStats.over4ms;
+				if ( job.stages.api > m_PresentStats.peak || m_PresentStats.jobs == 1 )
+				{
+					m_PresentStats.peak = job.stages.api;
+					m_PresentStats.peakTick = job.packetTick;
+				}
+			}
 			if ( frame > 0 && ( m_nSlowFrameCount < ARRAYSIZE( m_SlowFrames ) ||
 				seconds > m_SlowFrames[m_nSlowFrameCount - 1].seconds ) )
 			{
@@ -1960,6 +1973,9 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 	}
 	if ( m_nSlowFrameCount )
 	{
+		if ( m_PresentStats.jobs )
+			ConMsg( "Device Present: %d queued jobs, %d over 4 ms, peak %.3f ms at dem_tick %d\n",
+				m_PresentStats.jobs, m_PresentStats.over4ms, m_PresentStats.peak * 1000, m_PresentStats.peakTick );
 		ConMsg( "Slowest complete frames (ms)\n" );
 		if ( !g_TimeDemoRender.hasClient )
 			ConMsg( "Client render breakdown unavailable (included in other)\n" );
@@ -1986,6 +2002,13 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 					const TimeDemoQueueJob &job = m.previous;
 					ConMsg( "    previous job dem_tick %d: dispatch %.3f, execute %.3f (present %.3f)\n",
 						job.packetTick, job.dispatch*1000, job.execute*1000, job.present*1000 );
+					const TimeDemoPresent &p = job.stages;
+					if ( p.swaps )
+					{
+						ConMsg( "    present stages: swaps %d, calls %d, lock %.3f, flush %.3f, end_scene %.3f, prepare %.3f, api %.3f, cleanup %.3f, begin_scene %.3f\n",
+							p.swaps, p.calls, p.lock*1000, p.flush*1000, p.endScene*1000, p.prepare*1000,
+							p.api*1000, p.cleanup*1000, p.beginScene*1000 );
+					}
 				}
 			}
 		}

@@ -9,6 +9,7 @@
 #include "locald3dtypes.h"
 
 #include "shaderdevicedx8.h"
+#include "timedemo_material.h"
 #include "shaderapi/ishaderutil.h"
 #include "shaderapidx8_global.h"
 #include "filesystem.h"
@@ -3500,17 +3501,43 @@ CON_COMMAND( mat_present_info, "Shows how frames are presented: Direct3D 9Ex, sw
 //-----------------------------------------------------------------------------
 // Page flip
 //-----------------------------------------------------------------------------
+static thread_local TimeDemoPresent *s_PresentTarget = nullptr;
+
+static void SetPresentTarget( TimeDemoPresent *target )
+{
+	s_PresentTarget = target;
+}
+
+static TimeDemoPresentHook s_PresentHook = { SetPresentTarget };
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( TimeDemoPresentHook, TimeDemoPresentHook, TIMEDEMO_PRESENT_VERSION, s_PresentHook );
+
 void CShaderDeviceDx8::Present()
 {
+	TimeDemoPresent *timer = s_PresentTarget;
+	double last = timer ? Plat_FloatTime() : 0;
+	auto mark = [&]( double TimeDemoPresent::*stage )
+	{
+		if ( timer )
+		{
+			double now = Plat_FloatTime();
+			timer->*stage += now - last;
+			last = now;
+		}
+	};
+
 	LOCK_SHADERAPI();
+	mark( &TimeDemoPresent::lock );
 
 	// need to flush the dynamic buffer
 	g_pShaderAPI->FlushBufferedPrimitives();
+	mark( &TimeDemoPresent::flush );
 
 	if ( !IsDeactivated() )
 	{
 		Dx9Device()->EndScene();
 	}
+
+	mark( &TimeDemoPresent::endScene );
 
 	HRESULT hr = S_OK;
 
@@ -3563,13 +3590,22 @@ void CShaderDeviceDx8::Present()
 			srcRect.top = viewport.m_nTopLeftY;
 			srcRect.bottom = viewport.m_nTopLeftY + viewport.m_nHeight;
 
+			mark( &TimeDemoPresent::prepare );
 			hr = Dx9Device()->Present( &srcRect, &destRect, (VD3DHWND)m_ViewHWnd, 0 );
 		}
 		else
 		{
 			g_pShaderAPI->OwnGPUResources( false );
+			mark( &TimeDemoPresent::prepare );
 			hr = Dx9Device()->Present( 0, 0, 0, 0 );
 		}
+		mark( &TimeDemoPresent::api );
+		if ( timer )
+			++timer->calls;
+	}
+	else
+	{
+		mark( &TimeDemoPresent::prepare );
 	}
 
 	// These counters are reset on entering non-interactive mode.
@@ -3641,6 +3677,7 @@ void CShaderDeviceDx8::Present()
 #endif
 
 	g_pShaderAPI->AdvancePIXFrame();
+	mark( &TimeDemoPresent::cleanup );
 
 	if ( !IsDeactivated() )
 	{
@@ -3653,6 +3690,9 @@ void CShaderDeviceDx8::Present()
 
 		Dx9Device()->BeginScene();
 	}
+	mark( &TimeDemoPresent::beginScene );
+	if ( timer )
+		++timer->swaps;
 }
 
 

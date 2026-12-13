@@ -2,12 +2,26 @@
 #define TIMEDEMO_MATERIAL_H
 
 // Optional, main-thread-only engine/materialsystem interface. Times in seconds.
-#define TIMEDEMO_MATERIAL_VERSION "TimeDemoMaterial001"
+#define TIMEDEMO_MATERIAL_VERSION "TimeDemoMaterial002"
+
+// Render thread only. One queue can contain more than one swap.
+struct TimeDemoPresent
+{
+	int swaps, calls;
+	double lock, flush, endScene, prepare, api, cleanup, beginScene;
+};
+
+#define TIMEDEMO_PRESENT_VERSION "TimeDemoPresent001"
+struct TimeDemoPresentHook
+{
+	void (*setTarget)( TimeDemoPresent *target );
+};
 
 struct TimeDemoQueueJob
 {
 	int packetTick;
 	double dispatch, execute, present;
+	TimeDemoPresent stages;
 };
 
 struct TimeDemoMaterial

@@ -39,6 +39,8 @@
 #define _finite finite
 #endif
 
+static TimeDemoPresentHook *s_PresentHook = nullptr;
+
 // this is hooked into the engines convar
 ConVar mat_debugalttab( "mat_debugalttab", "0", FCVAR_CHEAT );
 
@@ -691,6 +693,8 @@ bool CMaterialSystem::Connect( CreateInterfaceFn factory )
 	if ( !g_pShaderShadow )
 		return false;
 
+	s_PresentHook = static_cast<TimeDemoPresentHook *>( QueryShaderAPI( TIMEDEMO_PRESENT_VERSION ) );
+
 	// Remember the factory for connect
 	g_fnMatSystemConnectCreateInterface = factory;
 
@@ -713,6 +717,7 @@ void CMaterialSystem::Disconnect()
 	g_pShaderAPI = NULL;
 	g_pHWConfig = NULL;
 	g_pShaderShadow = NULL;
+	s_PresentHook = nullptr;
 	g_pShaderDevice = NULL;
 	BaseClass::Disconnect();
 }
@@ -3534,11 +3539,18 @@ thread_local double *g_pTimeDemoPresent = nullptr;
 void CMaterialSystem::TimeQueuedContext( CMatQueuedRenderContext *pContext, int packetTick, double submitted )
 {
 	double start = Plat_FloatTime();
-	double present = 0;
-	g_pTimeDemoPresent = &present;
+	TimeDemoQueueJob job = {};
+	job.packetTick = packetTick;
+	job.dispatch = start - submitted;
+	g_pTimeDemoPresent = &job.present;
+	if ( s_PresentHook )
+		s_PresentHook->setTarget( &job.stages );
 	ThreadExecuteQueuedContext( pContext );
+	if ( s_PresentHook )
+		s_PresentHook->setTarget( nullptr );
 	g_pTimeDemoPresent = nullptr;
-	s_QueueTime = { packetTick, start - submitted, Plat_FloatTime() - start, present };
+	job.execute = Plat_FloatTime() - start;
+	s_QueueTime = job;
 	s_HaveQueueTime.store( true, std::memory_order_release );
 }
 

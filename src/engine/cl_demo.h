@@ -133,6 +133,11 @@ public:
 	SlowFrame_t m_SlowFrames[5];
 	TimeDemoMaterial *m_pMaterialTimer = nullptr;
 	TimeDemoMaterial m_MaterialFrame = {};
+	struct PresentStats_t
+	{
+		int jobs, over4ms, peakTick;
+		double peak;
+	} m_PresentStats = {};
 	int m_nSlowFrameCount = 0;
 	int m_nTimeDemoPacketTick = -1;
 
