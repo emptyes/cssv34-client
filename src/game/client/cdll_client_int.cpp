@@ -179,7 +179,6 @@ extern IClientMode *GetClientModeNormal();
 
 // IF YOU ADD AN INTERFACE, EXTERN IT IN THE HEADER FILE.
 TimeDemoRender *g_pTimeDemoRender = nullptr;
-TimeDemoChanged *g_pTimeDemoChanged = nullptr;
 IVEngineClient	*engine = NULL;
 IVModelRender *modelrender = NULL;
 IVEfx *effects = NULL;
@@ -2239,12 +2238,13 @@ void ProcessOnDataChangedEvents( TimeDemoStart *details )
 		const DataUpdateType_t update = pEvent->m_UpdateType;
 		const int index = pNetworkable->entindex();
 		ClientClass *cls = pNetworkable->GetClientClass();
-		TimeDemoChanged sample = {};
-		g_pTimeDemoChanged = &sample;
+		TimeDemoChanged &sample = g_pTimeDemoRender->sample;
+		sample = {};
+		g_pTimeDemoRender->changing = &sample;
 		const double begin = Plat_FloatTime();
 		pNetworkable->OnDataChanged( update );
 		const double elapsed = Plat_FloatTime() - begin;
-		g_pTimeDemoChanged = nullptr;
+		g_pTimeDemoRender->changing = nullptr;
 
 		++details->calls;
 		details->created += update == DATA_UPDATE_CREATED;

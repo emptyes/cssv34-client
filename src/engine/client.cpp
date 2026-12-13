@@ -856,13 +856,22 @@ model_t *CClientState::GetModel( int index )
 
 	const bool learn = m_nSignonState == SIGNONSTATE_FULL && cl_preload_slow_models.GetBool();
 	const bool profile = g_TimeDemoRender.active && g_TimeDemoRender.current == TD_POSTDATA;
-	const double start = learn || profile ? Plat_FloatTime() : 0;
+	TimeDemoChanged *changed = ThreadInMainThread() ? g_TimeDemoRender.changing : nullptr;
+	const bool measure = learn || profile || changed;
+	const double start = measure ? Plat_FloatTime() : 0;
 	m = modelloader->GetModelForName( name, IModelLoader::FMODELLOADER_CLIENT );
-	const double elapsed = learn || profile ? Plat_FloatTime() - start : 0;
+	const double elapsed = measure ? Plat_FloatTime() - start : 0;
+	if ( changed )
+	{
+		++changed->modelMisses;
+		changed->models += elapsed;
+		changed->slowModel.Record( index, elapsed );
+	}
 	if ( profile )
 	{
 		++g_TimeDemoRender.times.post.misses;
 		g_TimeDemoRender.times.post.lazyLoad += elapsed;
+		g_TimeDemoRender.times.post.slowModel.Record( index, elapsed );
 	}
 	if ( m && learn && elapsed >= 0.000125 )
 		s_SlowModels.Remember( m_szLevelFileName, name, elapsed );
@@ -1071,7 +1080,16 @@ CSfxTable *CClientState::GetSound( int index )
 		ConDMsg( "client sound cache miss on %s\n", name );
 	}
 
+	TimeDemoChanged *changed = ThreadInMainThread() ? g_TimeDemoRender.changing : nullptr;
+	const double start = changed ? Plat_FloatTime() : 0;
 	s = S_PrecacheSound( name );
+	if ( changed )
+	{
+		const double elapsed = Plat_FloatTime() - start;
+		++changed->soundMisses;
+		changed->sounds += elapsed;
+		changed->slowSound.Record( index, elapsed );
+	}
 
 	p->SetSound( s );
 	return s;

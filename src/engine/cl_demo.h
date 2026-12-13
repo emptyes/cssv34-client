@@ -149,6 +149,11 @@ public:
 	TimeDemoMaterial m_MaterialFrame = {};
 	struct PresentStats_t
 	{
+		struct Stall
+		{
+			int frame, packetTick;
+			double api, wait, wall;
+		} stalls[12];
 		int jobs, over4ms, peakTick;
 		double peak;
 	} m_PresentStats = {};

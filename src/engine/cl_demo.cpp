@@ -1921,7 +1921,13 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 				const TimeDemoQueueJob &job = m_MaterialFrame.previous;
 				++m_PresentStats.jobs;
 				if ( job.stages.api > 0.004 )
+				{
+					// The outstanding job can overlap the host frame that joins it.
+					if ( m_PresentStats.over4ms < ARRAYSIZE( m_PresentStats.stalls ) )
+						m_PresentStats.stalls[m_PresentStats.over4ms] = {
+							frame, job.packetTick, job.stages.api, m_MaterialFrame.wait, seconds };
 					++m_PresentStats.over4ms;
+				}
 				if ( job.stages.api > m_PresentStats.peak || m_PresentStats.jobs == 1 )
 				{
 					m_PresentStats.peak = job.stages.api;
@@ -2039,6 +2045,10 @@ static void PrintChangedTimes( const TimeDemoStart &s )
 	const TimeDemoChanged &p = s.peak;
 	ConMsg( "    peak callback (ms): predict %.3f, shadow %.3f, visibility %.3f, animation %.3f, soundscape %.3f, ragdoll %.3f\n",
 		p.predict*1000, p.shadow*1000, p.visibility*1000, p.animation*1000, p.soundscape*1000, p.ragdoll*1000 );
+	if ( p.lookup || p.newModel || p.modelMisses || p.soundMisses )
+		ConMsg( "    peak resources (ms): lookup %.3f, OnNewModel %.3f, model misses %d %.3f (peak #%d %.3f), sound misses %d %.3f (peak #%d %.3f)\n",
+			p.lookup*1000, p.newModel*1000, p.modelMisses, p.models*1000, p.slowModel.index, p.slowModel.seconds*1000,
+			p.soundMisses, p.sounds*1000, p.slowSound.index, p.slowSound.seconds*1000 );
 }
 
 static void PrintPhysicsTimes( const TimeDemoStart &s )
@@ -2066,6 +2076,8 @@ static void PrintPostDetails( const TimeDemoPost &p )
 		p.observerChanges ? p.observerMode : -1 );
 	ConMsg( "    model stages (ms): lookup %.3f, lazy loads %d (%.3f), OnNewModel %.3f, visibility %.3f\n",
 		p.lookup*1000, p.misses, p.lazyLoad*1000, p.newModel*1000, p.visibility*1000 );
+	if ( p.misses )
+		ConMsg( "    slowest lazy model: #%d %.3f ms\n", p.slowModel.index, p.slowModel.seconds*1000 );
 	ConMsg( "    longest callback: %s #%d update %d, %.3f ms\n", p.networkClass, p.index, p.update, p.longest*1000 );
 }
 
@@ -2105,6 +2117,12 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 		if ( m_PresentStats.jobs )
 			ConMsg( "Device Present: %d queued jobs, %d over 4 ms, peak %.3f ms at dem_tick %d\n",
 				m_PresentStats.jobs, m_PresentStats.over4ms, m_PresentStats.peak * 1000, m_PresentStats.peakTick );
+		for ( int i = 0; i < m_PresentStats.over4ms && i < ARRAYSIZE( m_PresentStats.stalls ); ++i )
+		{
+			const PresentStats_t::Stall &s = m_PresentStats.stalls[i];
+			ConMsg( "    Present stall: job dem_tick %d API %.3f ms, host frame %d wait %.3f ms, wall %.3f ms\n",
+				s.packetTick, s.api*1000, s.frame, s.wait*1000, s.wall*1000 );
+		}
 		if ( m_ClientPeak.frame )
 		{
 			const double *c = m_ClientPeak.passes.seconds;

@@ -4,7 +4,7 @@
 #include "tier0/platform.h"
 
 // Optional engine/client interface. Bump the version if the layout changes.
-#define TIMEDEMO_RENDER_VERSION "TimeDemoRender008"
+#define TIMEDEMO_RENDER_VERSION "TimeDemoRender009"
 
 enum TimeDemoPass
 {
@@ -16,8 +16,24 @@ enum TimeDemoPass
 };
 
 // These samples overlap the parent passes. Never add them to frame time.
+struct TimeDemoMiss
+{
+	int index;
+	double seconds;
+
+	void Record( int id, double elapsed )
+	{
+		if ( elapsed > seconds )
+		{
+			index = id;
+			seconds = elapsed;
+		}
+	}
+};
+
 struct TimeDemoPost
 {
+	TimeDemoMiss slowModel;
 	int calls, index, update, observerChanges, observerMode;
 	double lock, callbacks, model, animation, longest;
 	double lookup, newModel, visibility, lazyLoad;
@@ -36,6 +52,7 @@ struct TimeDemoPost
 		visibility += p.visibility;
 		lazyLoad += p.lazyLoad;
 		misses += p.misses;
+		slowModel.Record( p.slowModel.index, p.slowModel.seconds );
 		if ( p.observerChanges )
 		{
 			observerChanges += p.observerChanges;
@@ -67,6 +84,9 @@ struct TimeDemoGlyphs
 struct TimeDemoChanged
 {
 	double predict, shadow, visibility, animation, soundscape, ragdoll;
+	double lookup, newModel, models, sounds;
+	int modelMisses, soundMisses;
+	TimeDemoMiss slowModel, slowSound;
 };
 
 struct TimeDemoStart
@@ -156,6 +176,9 @@ struct TimeDemoRender
 	bool hasSurface;
 	TimeDemoTimes clientTimes;
 	int clientFrame;
+	// Shared only while the main thread dispatches a timed OnDataChanged.
+	TimeDemoChanged sample;
+	TimeDemoChanged *changing;
 
 	// There may be multiple simulation ticks before the screen is drawn.
 	void EndClient( int frame )
@@ -173,6 +196,7 @@ struct TimeDemoRender
 
 	void Begin()
 	{
+		changing = nullptr;
 		times = {};
 		current = TD_OTHER;
 		last = Plat_FloatTime();
@@ -221,14 +245,18 @@ private:
 #ifdef CLIENT_DLL
 extern TimeDemoRender *g_pTimeDemoRender;
 
-// Non-null only during the main thread's timed OnDataChanged callback.
-extern TimeDemoChanged *g_pTimeDemoChanged;
 class CTimeDemoChangedScope
 {
 public:
 	explicit CTimeDemoChangedScope( double TimeDemoChanged::*field )
-		: m_Total( g_pTimeDemoChanged ? &( g_pTimeDemoChanged->*field ) : nullptr ),
-		  m_Begin( m_Total ? Plat_FloatTime() : 0 ) {}
+		: m_Total( nullptr ), m_Begin( 0 )
+	{
+		if ( g_pTimeDemoRender && g_pTimeDemoRender->changing )
+		{
+			m_Total = &( g_pTimeDemoRender->changing->*field );
+			m_Begin = Plat_FloatTime();
+		}
+	}
 	~CTimeDemoChangedScope()
 	{
 		if ( m_Total )

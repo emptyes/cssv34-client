@@ -4730,11 +4730,10 @@ void C_BaseAnimating::OnDataChanged( DataUpdateType_t updateType )
 
 	// UNDONE: The base class does this as well.  So this is kind of ugly
 	// but getting a model by index is pretty cheap...
-	const model_t *pModel = modelinfo->GetModel( GetModelIndex() );
-	
-	if ( pModel != GetModel() )
 	{
-		modelchanged = true;
+		CTimeDemoChangedScope timing( &TimeDemoChanged::lookup );
+		const model_t *pModel = modelinfo->GetModel( GetModelIndex() );
+		modelchanged = pModel != GetModel();
 	}
 
 	BaseClass::OnDataChanged( updateType );

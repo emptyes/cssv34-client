@@ -1758,10 +1758,13 @@ void C_BaseEntity::SetModelIndex( int index )
 {
 	m_nModelIndex = index;
 	const bool profile = g_pTimeDemoRender && g_pTimeDemoRender->active && g_pTimeDemoRender->current == TD_POSTDATA;
-	const double start = profile ? Plat_FloatTime() : 0;
+	TimeDemoChanged *changed = g_pTimeDemoRender ? g_pTimeDemoRender->changing : nullptr;
+	const double start = profile || changed ? Plat_FloatTime() : 0;
 	const model_t *pModel = modelinfo->GetModel( m_nModelIndex );
 	if ( profile )
 		g_pTimeDemoRender->times.post.lookup += Plat_FloatTime() - start;
+	if ( changed )
+		changed->lookup += Plat_FloatTime() - start;
 	SetModelPointer( pModel );
 }
 
@@ -1772,10 +1775,16 @@ void C_BaseEntity::SetModelPointer( const model_t *pModel )
 		DestroyModelInstance();
 		model = pModel;
 		const bool profile = g_pTimeDemoRender && g_pTimeDemoRender->active && g_pTimeDemoRender->current == TD_POSTDATA;
-		const double start = profile ? Plat_FloatTime() : 0;
+		TimeDemoChanged *changed = g_pTimeDemoRender ? g_pTimeDemoRender->changing : nullptr;
+		const double start = profile || changed ? Plat_FloatTime() : 0;
 		OnNewModel();
-		const double afterModel = profile ? Plat_FloatTime() : 0;
+		const double afterModel = profile || changed ? Plat_FloatTime() : 0;
 		UpdateVisibility();
+		if ( changed )
+		{
+			changed->newModel += afterModel - start;
+			changed->visibility += Plat_FloatTime() - afterModel;
+		}
 		if ( profile )
 		{
 			g_pTimeDemoRender->times.post.newModel += afterModel - start;
