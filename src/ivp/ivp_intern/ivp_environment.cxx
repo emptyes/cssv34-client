@@ -6,6 +6,9 @@
 #endif
 
 #include <ivp_physics.hxx>
+#include "../../public/timedemo_physics.h"
+
+thread_local TimeDemoPhysicsClock g_TimeDemoPhysicsClock = {};
 
 #if defined(WIN32) || defined(PSXII)
 //#	include <sys\types.h>
@@ -907,6 +910,18 @@ void IVP_Environment::add_draw_vector(const IVP_U_Point *start_p, const IVP_U_Fl
 
 void IVP_Environment::simulate_psi(IVP_Time /*psi_time*/){
 
+    const TimeDemoPhysicsClock timer = g_TimeDemoPhysicsClock;
+    double last = timer.target ? timer.now() : 0;
+    auto mark = [&]( double TimeDemoPhysics::*field )
+    {
+        if ( timer.target )
+        {
+            const double now = timer.now();
+            timer.target->*field += now - last;
+            last = now;
+        }
+    };
+
     IVP_IF(1 || this->debug_information->display_statistic)
     {
 	if( get_current_time()- get_statistic_manager()->last_statistic_output >= 1.0f ) {
@@ -944,7 +959,9 @@ void IVP_Environment::simulate_psi(IVP_Time /*psi_time*/){
     get_performancecounter()->pcount(IVP_PE_PSI_CONTROLLERS);
 #endif
     IVP_Vector_of_Cores_128 touched_cores;
+    mark( &TimeDemoPhysics::setup );
     get_sim_units_manager()->simulate_sim_units_psi(this, &touched_cores);
+    mark( &TimeDemoPhysics::solve );
 
 
 #ifdef IVP_ENABLE_PERFORMANCE_COUNTER
@@ -952,6 +969,13 @@ void IVP_Environment::simulate_psi(IVP_Time /*psi_time*/){
 #endif    
     IVP_Vector_of_Hulls_128 active_hulls;
     IVP_Calc_Next_PSI_Solver::commit_all_calc_next_PSI_matrix(this, &touched_cores, &active_hulls);
+    mark( &TimeDemoPhysics::integrate );
+    if ( timer.target )
+    {
+        ++timer.target->steps;
+        timer.target->cores += touched_cores.len();
+        timer.target->hulls += active_hulls.len();
+    }
 
 
 
@@ -960,12 +984,14 @@ void IVP_Environment::simulate_psi(IVP_Time /*psi_time*/){
 #endif
     state = IVP_ES_PSI_HULL;
     IVP_Calc_Next_PSI_Solver::commit_all_hull_managers( this, &active_hulls);
+    mark( &TimeDemoPhysics::hull );
 
 #ifdef IVP_ENABLE_PERFORMANCE_COUNTER
     get_performancecounter()->pcount(IVP_PE_PSI_SHORT_MINDISTS);
 #endif
     state = IVP_ES_PSI_SHORT;
     get_mindist_manager()->recalc_all_exact_mindists();
+    mark( &TimeDemoPhysics::distances );
 
 
 #ifdef IVP_ENABLE_PERFORMANCE_COUNTER
@@ -973,6 +999,7 @@ void IVP_Environment::simulate_psi(IVP_Time /*psi_time*/){
 #endif
     state = IVP_ES_PSI_CRITIC;
     get_mindist_manager()->recalc_all_exact_mindists_events();
+    mark( &TimeDemoPhysics::events );
 
 
 #ifdef IVP_ENABLE_PERFORMANCE_COUNTER

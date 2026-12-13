@@ -5,6 +5,8 @@
 // $NoKeywords: $
 //=============================================================================//
 #include "cbase.h"
+#include "interface.h"
+#include "timedemo_physics.h"
 #include "tier0/threadtools.h"
 #include "physics_constraint.h"
 #include "physics_spring.h"
@@ -1489,14 +1491,42 @@ IPhysicsConstraintGroup *CPhysicsEnvironment::CreateConstraintGroup( const const
 	return CreatePhysicsConstraintGroup( m_pPhysEnv, group );
 }
 
+static void SetPhysicsTiming( TimeDemoPhysics *target )
+{
+	g_TimeDemoPhysicsClock = { target, target ? &Plat_FloatTime : nullptr };
+}
+
+static TimeDemoPhysicsHook s_PhysicsTiming = { SetPhysicsTiming };
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( TimeDemoPhysicsHook, TimeDemoPhysicsHook, TIMEDEMO_PHYSICS_VERSION, s_PhysicsTiming );
+
 void CPhysicsEnvironment::Simulate( float deltaTime )
 {
+	TimeDemoPhysics *stats = g_TimeDemoPhysicsClock.target;
+	double last = stats ? Plat_FloatTime() : 0;
+	auto mark = [&]( double TimeDemoPhysics::*field )
+	{
+		if ( stats )
+		{
+			const double now = Plat_FloatTime();
+			stats->*field += now - last;
+			last = now;
+		}
+	};
+
 	LOCAL_THREAD_LOCK();
+	mark( &TimeDemoPhysics::lock );
 
 	if ( !m_pPhysEnv )
 		return;
 
+	if ( stats )
+	{
+		++stats->calls;
+		stats->objects += m_objects.Count();
+		stats->pending += m_deadObjects.Count();
+	}
 	ClearDeadObjects();
+	mark( &TimeDemoPhysics::cleanup );
 #if DEBUG_CHECK_CONTATCTS_AUTO
 	m_pSleepEvents->DebugCheckContacts( m_pPhysEnv );
 #endif
@@ -1506,6 +1536,7 @@ void CPhysicsEnvironment::Simulate( float deltaTime )
 
 	// stop updating objects that went to sleep during the previous frame.
 	m_pSleepEvents->UpdateSleepObjects();
+	mark( &TimeDemoPhysics::sleep );
 
 	// Trap interrupts and clock changes
 	// don't simulate less than .1 ms
@@ -1518,6 +1549,7 @@ void CPhysicsEnvironment::Simulate( float deltaTime )
 
 		m_pCollisionSolver->EventPSI( this );
 		m_pCollisionListener->EventPSI( this );
+		mark( &TimeDemoPhysics::prepare );
 
 		m_inSimulation = true;
 		BEGIN_IVP_ALLOCATION();
@@ -1532,6 +1564,7 @@ void CPhysicsEnvironment::Simulate( float deltaTime )
 		}
 		END_IVP_ALLOCATION();
 		m_inSimulation = false;
+		mark( &TimeDemoPhysics::simulation );
 	}
 
 	// If the queue is disabled, it's only used during simulation.
@@ -1540,14 +1573,17 @@ void CPhysicsEnvironment::Simulate( float deltaTime )
 	{
 		ClearDeadObjects();
 	}
+	mark( &TimeDemoPhysics::cleanup );
 
 	if ( m_pCollisionListener->GetHandler() )
 	{
 		m_pSleepEvents->ProcessActiveObjects( m_pPhysEnv, m_pCollisionListener->GetHandler() );
 	}
+	mark( &TimeDemoPhysics::friction );
 	//visualize_collisions();
 	VirtualMeshPSI();
 	GetNextFrameTime();
+	mark( &TimeDemoPhysics::finish );
 }
 
 void CPhysicsEnvironment::ResetSimulationClock()

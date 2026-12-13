@@ -142,6 +142,8 @@ bool PhysIsInCallback()
 	return false;
 }
 
+static TimeDemoPhysicsHook *s_PhysicsTiming;
+
 bool PhysicsDLLInit( CreateInterfaceFn physicsFactory )
 {
 	if ((physics = (IPhysics *)physicsFactory( VPHYSICS_INTERFACE_VERSION, NULL )) == NULL ||
@@ -156,6 +158,7 @@ bool PhysicsDLLInit( CreateInterfaceFn physicsFactory )
 		// Reduce timescale to save perf on 360
 		cl_phys_timescale.SetValue(0.9f);
 	}
+	s_PhysicsTiming = static_cast<TimeDemoPhysicsHook *>( physicsFactory( TIMEDEMO_PHYSICS_VERSION, nullptr ) );
 	PhysParseSurfaceData( physprops, filesystem );
 	return true;
 }
@@ -448,7 +451,11 @@ void CPhysicsSystem::PhysicsSimulate()
 #ifdef _DEBUG
 		physenv->DebugCheckContacts();
 #endif
+		if ( stats && s_PhysicsTiming )
+			s_PhysicsTiming->setTarget( &stats->internal );
 		physenv->Simulate( frametime * cl_phys_timescale.GetFloat() );
+		if ( stats && s_PhysicsTiming )
+			s_PhysicsTiming->setTarget( nullptr );
 
 		if ( stats )
 		{

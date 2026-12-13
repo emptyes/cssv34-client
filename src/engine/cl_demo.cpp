@@ -2057,6 +2057,13 @@ static void PrintPhysicsTimes( const TimeDemoStart &s )
 {
 	ConMsg( "    physics (ms): step %.3f, sync %d objects %.3f, collisions %.3f, impacts %.3f\n",
 		s.step*1000, s.activeObjects, s.sync*1000, s.collisions*1000, s.impacts*1000 );
+	const TimeDemoPhysics &p = s.internal;
+	if ( !p.calls )
+		return;
+	ConMsg( "    VPhysics (ms): calls %d, objects %d, pending %d, lock %.3f, cleanup %.3f, sleep %.3f, prepare %.3f, simulation %.3f, friction %.3f, finish %.3f\n",
+		p.calls, p.objects, p.pending, p.lock*1000, p.cleanup*1000, p.sleep*1000, p.prepare*1000, p.simulation*1000, p.friction*1000, p.finish*1000 );
+	ConMsg( "    IVP (ms): steps %d, cores %d, hulls %d, setup %.3f, solve %.3f, integrate %.3f, hull %.3f, distances %.3f, events %.3f\n",
+		p.steps, p.cores, p.hulls, p.setup*1000, p.solve*1000, p.integrate*1000, p.hull*1000, p.distances*1000, p.events*1000 );
 }
 
 static void PrintStartTimes( const TimeDemoStart &s )

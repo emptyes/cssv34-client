@@ -2,9 +2,10 @@
 #define TIMEDEMO_RENDER_H
 
 #include "tier0/platform.h"
+#include "timedemo_physics.h"
 
 // Optional engine/client interface. Bump the version if the layout changes.
-#define TIMEDEMO_RENDER_VERSION "TimeDemoRender009"
+#define TIMEDEMO_RENDER_VERSION "TimeDemoRender010"
 
 enum TimeDemoPass
 {
@@ -95,6 +96,7 @@ struct TimeDemoStart
 	double callbacks, longest, step, sync, collisions, impacts;
 	char networkClass[64];
 	TimeDemoChanged peak;
+	TimeDemoPhysics internal;
 	double lock, interpolate, view, animations, changed, simulate, physics, bones, effects, particles, visible;
 };
 
