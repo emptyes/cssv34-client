@@ -8,6 +8,8 @@
 #include "cbase.h"
 #include "hud.h"
 #include "clientmode_csnormal.h"
+#include "cstrikespectatorgui.h"
+#include "vgui/IScheme.h"
 #include "cdll_client_int.h"
 #include "iinput.h"
 #include "vgui/ISurface.h"
@@ -245,6 +247,20 @@ void CCSModeManager::Init()
 void CCSModeManager::LevelInit( const char *newmap )
 {
 	g_pClientMode->LevelInit( newmap );
+
+	if ( IsPC() && g_pClientMode->GetViewport() )
+	{
+		if ( CCSSpectatorGUI *panel = dynamic_cast<CCSSpectatorGUI *>( g_pSpectatorGUI ) )
+			panel->PrecacheCharacters();
+
+		vgui::IScheme *scheme = vgui::scheme()->GetIScheme( g_pClientMode->GetViewport()->GetScheme() );
+		if ( scheme )
+		{
+			vgui::HFont font = scheme->GetFont( "ChatFont" );
+			if ( font != vgui::INVALID_FONT )
+				vgui::surface()->PrecacheFontCharacters( font, nullptr );
+		}
+	}
 
 	SetBuyData( cl_autobuy, "autobuy.txt" );
 	SetBuyData( cl_rebuy, "rebuy.txt" );

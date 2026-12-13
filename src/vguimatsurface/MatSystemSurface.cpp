@@ -2121,18 +2121,25 @@ void CMatSystemSurface::PrecacheFontCharacters( HFont font, const wchar_t *pChar
 		pCharacterString = pCommonChars;
 	}
 
+	// A batch must use a single underlying font. In particular localized
+	// captions can switch to a fallback font in the middle of a string.
+	const HFont previousFont = m_hCurrentFont;
 	StartDrawing();
 	DrawSetTextFont( font );
-
-	int numChars = 0;
-	while( pCharacterString[ numChars ] )
+	int ids[64];
+	float *coords[64];
+	while ( *pCharacterString )
 	{
-		numChars++;
+		auto *face = FontManager().GetFontForChar( font, *pCharacterString );
+		int count = 1;
+		while ( count < ARRAYSIZE( ids ) && pCharacterString[count] &&
+			FontManager().GetFontForChar( font, pCharacterString[count] ) == face )
+			++count;
+		if ( face )
+			g_FontTextureCache.GetTextureForChars( font, FONT_DRAW_DEFAULT, pCharacterString, ids, coords, count );
+		pCharacterString += count;
 	}
-	int *pTextureIDs_ignored = (int *)_alloca( numChars*sizeof( int ) );
-	float **pTexCoords_ignored = (float **)_alloca( numChars*sizeof( float * ) );
-	g_FontTextureCache.GetTextureForChars( m_hCurrentFont, FONT_DRAW_DEFAULT, pCharacterString, pTextureIDs_ignored, pTexCoords_ignored, numChars );
-
+	DrawSetTextFont( previousFont );
 	FinishDrawing();
 }
 

@@ -30,6 +30,7 @@ private:
 
 public:
 	CCSSpectatorGUI( IViewPort *pViewPort );
+	void PrecacheCharacters();
 		
 	virtual void ApplySchemeSettings(vgui::IScheme *pScheme);
 	virtual void UpdateSpectatorPlayerList( void );

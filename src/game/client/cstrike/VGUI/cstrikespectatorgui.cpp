@@ -117,6 +117,36 @@ void CCSSpectatorGUI::ApplySchemeSettings(vgui::IScheme *pScheme)
 }
 
 //-----------------------------------------------------------------------------
+// Use the fonts and translated captions selected by the current HUD.
+//-----------------------------------------------------------------------------
+void CCSSpectatorGUI::PrecacheCharacters()
+{
+	auto precache = []( Label *label, const wchar_t *text )
+	{
+		if ( label && label->GetFont() != INVALID_FONT )
+			surface()->PrecacheFontCharacters( label->GetFont(), text );
+	};
+
+	precache( m_pTimer, L"e\\" );
+	precache( m_pTimerLabel, L"0123456789:" );
+	precache( m_pExtraInfo, L"$0123456789" );
+	precache( m_pCTScore, L"0123456789" );
+	precache( m_pTerScore, L"0123456789" );
+	precache( m_pPlayerLabel, nullptr );
+
+	Label *captions[] = { m_pCTLabel, m_pTerLabel };
+	for ( Label *label : captions )
+	{
+		if ( !label )
+			continue;
+		wchar_t text[128] = {};
+		label->GetText( text, sizeof( text ) );
+		if ( text[0] )
+			precache( label, text );
+	}
+}
+
+//-----------------------------------------------------------------------------
 // Purpose: Resets the list of players
 //-----------------------------------------------------------------------------
 void CCSSpectatorGUI::UpdateSpectatorPlayerList()

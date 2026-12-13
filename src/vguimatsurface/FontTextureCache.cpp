@@ -245,7 +245,11 @@ bool CFontTextureCache::GetTextureForChars( vgui::HFont font, vgui::FontDrawType
 				int fontTall = max( winFont->GetHeight(), 1 );
 				if ( winFont->GetUnderlined() )
 				{
-					fontWide += ( a + c );
+					fontWide = max( 1, fontWide + a + c );
+				}
+				if ( fontWide > TEXTURE_PAGE_WIDTH )
+				{
+					fontWide = TEXTURE_PAGE_WIDTH;
 				}
 
 				// Get a texture to render into
@@ -324,6 +328,10 @@ bool CFontTextureCache::GetTextureForChars( vgui::HFont font, vgui::FontDrawType
 				int nByteCount = maxNewCharTexels * 4;
 				unsigned char *pRGBA = (unsigned char *)_alloca( nByteCount );
 
+				// Coalesce adjacent glyphs on the same row. The allocator
+				// leaves a transparent one-pixel gap between them.
+				CUtlVector<unsigned char> row;
+				int first = 0, last = 0, rowWidth = 0;
 				// Generate characters individually
 				for ( int i = 0; i < numNewChars; i++ )
 				{
@@ -361,10 +369,38 @@ bool CFontTextureCache::GetTextureForChars( vgui::HFont font, vgui::FontDrawType
 						}
 					}
 
-					// upload the new sub texture 
-					// NOTE: both textureIDs reference the same ITexture, so we're ok)
-					g_MatSystemSurface.DrawSetTexture( m_PageList[newEntry.page].textureID[typePage] );
-					g_MatSystemSurface.DrawSetSubTextureRGBA( m_PageList[newEntry.page].textureID[typePage], newEntry.drawX, newEntry.drawY, pRGBA, newChar.fontWide, newChar.fontTall );
+					if ( i == first )
+					{
+						last = first;
+						while ( last + 1 < numNewChars &&
+							newEntries[last+1].page == newEntry.page &&
+							newEntries[last+1].drawY == newEntry.drawY &&
+							newEntries[last+1].drawX == newEntries[last].drawX + newChars[last].fontWide + 1 &&
+							newChars[last+1].fontTall == newChar.fontTall )
+							++last;
+
+						rowWidth = newEntries[last].drawX + newChars[last].fontWide - newEntry.drawX;
+						if ( last > first )
+						{
+							row.SetCount( rowWidth * newChar.fontTall * 4 );
+							Q_memset( row.Base(), 0, row.Count() );
+						}
+					}
+
+					if ( last > first )
+					{
+						int offset = newEntry.drawX - newEntries[first].drawX;
+						for ( int y = 0; y < newChar.fontTall; ++y )
+							Q_memcpy( row.Base() + 4*(y*rowWidth + offset), pRGBA + 4*y*newChar.fontWide, 4*newChar.fontWide );
+					}
+					if ( i == last )
+					{
+						int id = m_PageList[newEntry.page].textureID[typePage];
+						g_MatSystemSurface.DrawSetTexture( id );
+						g_MatSystemSurface.DrawSetSubTextureRGBA( id, newEntries[first].drawX, newEntry.drawY,
+							last > first ? row.Base() : pRGBA, rowWidth, newChar.fontTall );
+						first = i + 1;
+					}
 				}
 			}
 		}

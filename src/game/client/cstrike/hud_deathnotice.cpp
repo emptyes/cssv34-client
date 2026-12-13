@@ -63,6 +63,7 @@ public:
 
 	void Init( void );
 	void VidInit( void );
+	void LevelInit() override;
 	virtual bool ShouldDraw( void );
 	virtual void Paint( void );
 	virtual void ApplySchemeSettings( vgui::IScheme *scheme );
@@ -113,6 +114,7 @@ CHudDeathNotice::CHudDeathNotice( const char *pElementName ) :
 	vgui::Panel *pParent = g_pClientMode->GetViewport();
 	SetParent( pParent );
 
+	m_hTextFont = vgui::INVALID_FONT;
 	m_iconD_headshot = NULL;
 	m_iconD_skull = NULL;
 
@@ -159,6 +161,12 @@ void CHudDeathNotice::Init( void )
 //-----------------------------------------------------------------------------
 // Purpose: 
 //-----------------------------------------------------------------------------
+void CHudDeathNotice::LevelInit()
+{
+	if ( IsPC() && m_hTextFont != vgui::INVALID_FONT )
+		surface()->PrecacheFontCharacters( m_hTextFont, nullptr );
+}
+
 void CHudDeathNotice::VidInit( void )
 {
 	m_iconD_skull = gHUD.GetIcon( "d_skull_cs" );
