@@ -789,10 +789,18 @@ void IVP_Environment::add_revive_core(IVP_Core *c)
 }
 
 void IVP_Environment::revive_cores_PSI(){
+    IVP_Simulation_Unit *last_reset = nullptr;
     for(int i=core_revive_list.len()-1;i>=0;i--) {
 	IVP_Core *my_core=core_revive_list.element_at(i);
 	IVP_ASSERT(my_core->physical_unmoveable==IVP_FALSE);
-	my_core->ensure_core_to_be_in_simulation();
+	// An active unit only resets its cores' two calm timestamps to
+	// the current PSI time. A real revival can run callbacks or regroup
+	// cores, so never reuse a reset across it.
+	IVP_Simulation_Unit *unit = (!my_core->physical_unmoveable && my_core->movement_state != IVP_MT_NOT_SIM)
+	    ? my_core->sim_unit_of_core : nullptr;
+	if (!unit || unit != last_reset)
+	    my_core->ensure_core_to_be_in_simulation();
+	last_reset = unit;
 	my_core->is_in_wakeup_vec=IVP_FALSE;
     }
     core_revive_list.clear();
