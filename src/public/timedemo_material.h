@@ -2,7 +2,7 @@
 #define TIMEDEMO_MATERIAL_H
 
 // Optional, main-thread-only engine/materialsystem interface. Times in seconds.
-#define TIMEDEMO_MATERIAL_VERSION "TimeDemoMaterial003"
+#define TIMEDEMO_MATERIAL_VERSION "TimeDemoMaterial004"
 
 // Scoped to a synchronous glyph upload on the calling thread.
 #define TIMEDEMO_TEXTURE_VERSION "TimeDemoTexture002"
@@ -22,12 +22,14 @@ struct TimeDemoPresent
 	int swaps, calls;
 	// Keep the longest actual call, not the span between multiple swaps.
 	double apiStart, apiEnd;
+	// Render thread cycles for this same call, zero when unavailable.
+	unsigned long long apiCycles;
 	unsigned buffers, interval, swapEffect;
 	bool windowed, ex;
 	double lock, flush, endScene, prepare, api, cleanup, beginScene;
 };
 
-#define TIMEDEMO_PRESENT_VERSION "TimeDemoPresent002"
+#define TIMEDEMO_PRESENT_VERSION "TimeDemoPresent003"
 struct TimeDemoPresentHook
 {
 	void (*setTarget)( TimeDemoPresent *target );

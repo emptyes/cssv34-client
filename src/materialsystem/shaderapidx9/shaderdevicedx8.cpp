@@ -3503,6 +3503,19 @@ CON_COMMAND( mat_present_info, "Shows how frames are presented: Direct3D 9Ex, sw
 //-----------------------------------------------------------------------------
 static thread_local TimeDemoPresent *s_PresentTarget = nullptr;
 
+static unsigned long long PresentThreadCycles()
+{
+#if defined( _WIN32 ) && !defined( _X360 )
+	typedef BOOL (WINAPI *QueryCyclesFn)( HANDLE, PULONG64 );
+	static QueryCyclesFn query = reinterpret_cast<QueryCyclesFn>(
+		GetProcAddress( GetModuleHandleA( "kernel32.dll" ), "QueryThreadCycleTime" ) );
+	ULONG64 cycles;
+	if ( query && query( GetCurrentThread(), &cycles ) )
+		return cycles;
+#endif
+	return 0;
+}
+
 static void SetPresentTarget( TimeDemoPresent *target )
 {
 	s_PresentTarget = target;
@@ -3571,6 +3584,13 @@ void CShaderDeviceDx8::Present()
 	if ( IsX360() || (IsIconic( (VD3DHWND)m_hWnd ) == 0 && bValidPresent) )
 #endif
 	{
+		unsigned long long before = 0;
+		auto beginPresent = [&]()
+		{
+			if ( timer )
+				before = PresentThreadCycles();
+			mark( &TimeDemoPresent::prepare );
+		};
 		// (a flip model swap chain can only present the whole back buffer into its own window)
 		if ( IsPC() && !m_bUsingFlipEx && ( m_IsResizing || ( m_ViewHWnd != (VD3DHWND)m_hWnd ) ) )
 		{
@@ -3590,23 +3610,25 @@ void CShaderDeviceDx8::Present()
 			srcRect.top = viewport.m_nTopLeftY;
 			srcRect.bottom = viewport.m_nTopLeftY + viewport.m_nHeight;
 
-			mark( &TimeDemoPresent::prepare );
+			beginPresent();
 			hr = Dx9Device()->Present( &srcRect, &destRect, (VD3DHWND)m_ViewHWnd, 0 );
 		}
 		else
 		{
 			g_pShaderAPI->OwnGPUResources( false );
-			mark( &TimeDemoPresent::prepare );
+			beginPresent();
 			hr = Dx9Device()->Present( 0, 0, 0, 0 );
 		}
 		const double apiStart = last;
 		mark( &TimeDemoPresent::api );
+		const unsigned long long after = before ? PresentThreadCycles() : 0;
 		if ( timer )
 		{
 			if ( !timer->calls || last - apiStart > timer->apiEnd - timer->apiStart )
 			{
 				timer->apiStart = apiStart;
 				timer->apiEnd = last;
+				timer->apiCycles = after > before ? after - before : 0;
 				timer->buffers = m_PresentParameters.BackBufferCount;
 				timer->interval = m_PresentParameters.PresentationInterval;
 				timer->swapEffect = (unsigned)m_PresentParameters.SwapEffect;

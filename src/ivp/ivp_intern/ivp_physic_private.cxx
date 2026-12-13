@@ -1,6 +1,7 @@
 // Copyright (C) Ipion Software GmbH 1999-2000. All rights reserved.
 
 #include <ivp_physics.hxx>
+#include "../../public/timedemo_physics.h"
 
 #ifndef WIN32
 #	pragma implementation "ivp_physic_private.hxx"
@@ -417,6 +418,13 @@ void IVP_Cluster_Manager::remove_object(IVP_Real_Object *real_object)
 // returns IVP_TRUE when a friction system was grown -> needed for sim_unit revival algorithm
 IVP_BOOL IVP_Core::revive_simulation_core()
 {
+    // Nested wakes are charged to the stage that caused them.
+    const TimeDemoPhysicsClock timer = g_TimeDemoPhysicsClock;
+    TimeDemoPhysics *stats = timer.target && timer.target->measureWake ? timer.target : nullptr;
+    if (stats)
+        stats->measureWake = false;
+    const double start = stats ? timer.now() : 0;
+
     IVP_Core *core=this;
   
     IVP_ASSERT( !core->physical_unmoveable );
@@ -464,7 +472,9 @@ IVP_BOOL IVP_Core::revive_simulation_core()
     //IVP_Friction_Info_For_Core *my_info=core->moveable_core_has_friction_info();
     //if(my_info==NULL) {
     	// grow a friction system (search for near objects and put them into one friction system )
+    const double contacts = stats ? timer.now() : 0;
     IVP_BOOL fs_was_grown=core->grow_friction_system();
+    const double events = stats ? timer.now() : 0;
 	//}
 
     for(int d = core->objects.len()-1;d>=0;d--) {
@@ -484,6 +494,14 @@ IVP_BOOL IVP_Core::revive_simulation_core()
 	}
     }
     
+    if (stats) {
+        ++stats->awakened;
+        stats->grewContacts += fs_was_grown == IVP_TRUE;
+        stats->wakeInit += contacts - start;
+        stats->wakeContacts += events - contacts;
+        stats->wakeEvents += timer.now() - events;
+        stats->measureWake = true;
+    }
     return fs_was_grown;
 }
 

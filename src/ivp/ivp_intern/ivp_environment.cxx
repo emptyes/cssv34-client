@@ -944,7 +944,11 @@ void IVP_Environment::simulate_psi(IVP_Time /*psi_time*/){
     if ( timer.target )
         timer.target->queued += core_revive_list.len();
     if ( core_revive_list.len() ){
-    	revive_cores_PSI();
+        if ( timer.target )
+            timer.target->measureWake = true;
+        revive_cores_PSI();
+        if ( timer.target )
+            timer.target->measureWake = false;
     }
 
     mark( &TimeDemoPhysics::revive );

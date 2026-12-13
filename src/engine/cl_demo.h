@@ -154,6 +154,7 @@ public:
 			int frame, packetTick;
 			double api, wait, wall, overlap, dispatch, execute, glyphLock, glyphOverlap;
 			int calls;
+			unsigned long long apiCycles;
 		} stalls[12];
 		TimeDemoPresent peakDevice;
 		int jobs, over4ms, peakTick;

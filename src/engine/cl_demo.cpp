@@ -1928,7 +1928,7 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 						m_PresentStats.stalls[m_PresentStats.over4ms] = {
 							frame, job.packetTick, job.stages.api, m_MaterialFrame.wait, seconds,
 							m_MaterialFrame.PresentOverlap(), job.dispatch, job.execute,
-							g.lockEnd - g.lockStart, m_MaterialFrame.PresentOverlap( g.lockStart, g.lockEnd ), job.stages.calls };
+							g.lockEnd - g.lockStart, m_MaterialFrame.PresentOverlap( g.lockStart, g.lockEnd ), job.stages.calls, job.stages.apiCycles };
 					++m_PresentStats.over4ms;
 				}
 				if ( job.stages.api > m_PresentStats.peak || m_PresentStats.jobs == 1 )
@@ -2105,6 +2105,9 @@ static void PrintPhysicsTimes( const CTimeDemoReport &report, const TimeDemoStar
 		p.steps, p.cores, p.hulls, p.setup*1000, p.solve*1000, p.integrate*1000, p.hull*1000, p.distances*1000, p.events*1000 );
 	report( "    IVP setup (ms): queued %d, revive %.3f, universe/values %.3f, listeners %d, callbacks %.3f, wheels %.3f\n",
 		p.queued, p.revive*1000, p.activeValues*1000, p.listeners, p.callbacks*1000, p.wheels*1000 );
+	if ( p.awakened )
+		report( "    IVP wake (ms): cores %d, grew contacts %d, init %.3f, contacts %.3f, events %.3f\n",
+			p.awakened, p.grewContacts, p.wakeInit*1000, p.wakeContacts*1000, p.wakeEvents*1000 );
 }
 
 static void PrintStartTimes( const CTimeDemoReport &report, const TimeDemoStart &s )
@@ -2191,6 +2194,8 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 				s.packetTick, s.api*1000, s.frame, s.wait*1000, s.wall*1000 );
 			report( "    queue (ms): dispatch %.3f, execute %.3f, calls %d, longest API overlap with host wait %.3f\n",
 				s.dispatch*1000, s.execute*1000, s.calls, s.overlap*1000 );
+			if ( s.apiCycles )
+				report( "    longest Present: render thread %.3f million cycles\n", s.apiCycles / 1e6 );
 			if ( s.glyphLock > 0 )
 				report( "    longest glyph lock (ms): %.3f, overlap with longest Present %.3f\n",
 					s.glyphLock*1000, s.glyphOverlap*1000 );

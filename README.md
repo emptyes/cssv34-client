@@ -44,6 +44,13 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
 - Or run css_launcher.exe: it starts the game with launch options (display mode, resolution, RmlUi, etc.) saved in css_launcher.ini
 
 ## Playing on v34 servers
+- **Connection privacy.** The legacy RevEmu3 ticket sent during Steam-protocol
+  signon contains a machine identifier. On Windows this includes the serial
+  number of the C: volume in decimal text. Connect only to servers you trust.
+  A console line for a connectionless "Banned by server" reply records the
+  signon stage (2 means the channel opened, 6 means fully connected), channel
+  status and source port. The reply does not identify a plugin, duration or
+  reason. Ask the operator to check server logs before retrying.
 - **Interpolation.** v34 servers rewind players for lag compensation by `cl_interp_ratio / cl_updaterate`
   (the update rate clamped by the server's `sv_minupdaterate`/`sv_maxupdaterate`); `cl_interp` is not used by them.
   The client renders other players with exactly that amount, so `cl_interp` has no effect on interpolation either.
@@ -130,13 +137,18 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   in that job and the host wait. Frames with glyph uploads also report the
   longest glyph texture lock and its intersection with the same Present call.
   The HUD precache line identifies the proportional font handles at level load.
+  On Windows, stalls include CPU cycles charged to the render thread around
+  the longest Present call when available. They exclude descheduled time and
+  cannot establish GPU time or the cause of a stall.
   The device line records the swap effect,
   buffer count, presentation interval and windowed mode at peak API time.
   VPhysics reports cleanup, sleep processing, simulation and friction. IVP
   breaks down fixed steps inside simulation, including solver, integration,
   hull and collision work. IVP setup includes wakeups, universe and active value
   updates, PSI callbacks and wheel distances. Queue and listener counts are
-  summed over steps. These nested times must not be added to the total.
+  summed over steps. IVP wake splits top-level core activations during queued
+  wakeups into initialization, contact growth and event delivery. Nested work
+  stays in the triggering stage. These times overlap the parent measurements.
   Use matching engine, client, materialsystem and vguimatsurface binaries.
 
   With a matching material system, the `end` line shows the actual rendering mode
