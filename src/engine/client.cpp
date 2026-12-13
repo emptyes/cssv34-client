@@ -745,6 +745,51 @@ void CClientState::FullConnect( netadr_t &adr )
 	}
 }
 
+// Remember names only, never pointers or indices from the previous string table.
+// Signon can then use the normal preload path after the whitelist is installed.
+class CSlowModelHistory
+{
+public:
+	bool Contains( const char *level, const char *name ) const
+	{
+		if ( !m_Count || Q_strcmp( level, m_Level ) )
+			return false;
+		for ( int i = 0; i < m_Count; ++i )
+			if ( !Q_strcmp( name, m_Names[i] ) )
+				return true;
+		return false;
+	}
+
+	void Remember( const char *level, const char *name )
+	{
+		const char *extension = V_GetFileExtension( name );
+		if ( !level[0] || Q_strlen( level ) >= sizeof( m_Level ) ||
+			Q_strlen( name ) >= MAX_PATH || !extension || Q_stricmp( extension, "mdl" ) )
+			return;
+		if ( Q_strcmp( level, m_Level ) )
+		{
+			Q_strncpy( m_Level, level, sizeof( m_Level ) );
+			m_Count = m_Next = 0;
+		}
+		if ( Contains( level, name ) )
+			return;
+		Q_strncpy( m_Names[m_Next], name, MAX_PATH );
+		m_Next = ( m_Next + 1 ) % ARRAYSIZE( m_Names );
+		if ( m_Count < ARRAYSIZE( m_Names ) )
+			++m_Count;
+	}
+
+private:
+	char m_Level[MAX_PATH];
+	char m_Names[16][MAX_PATH];
+	int m_Count, m_Next;
+};
+
+static CSlowModelHistory s_SlowModels = {};
+static int s_nLearnedPreloads;
+static ConVar cl_preload_slow_models( "cl_preload_slow_models", "1", FCVAR_NONE,
+	"Preload up to 16 models that stalled this map for at least 0.5 ms earlier in this session." );
+
 //-----------------------------------------------------------------------------
 // Purpose: 
 // Input  : index - 
@@ -790,7 +835,18 @@ model_t *CClientState::GetModel( int index )
 		ConDMsg( "client model cache miss on %s\n", name );
 	}
 
+	const bool learn = m_nSignonState == SIGNONSTATE_FULL && cl_preload_slow_models.GetBool();
+	const bool profile = g_TimeDemoRender.active && g_TimeDemoRender.current == TD_POSTDATA;
+	const double start = learn || profile ? Plat_FloatTime() : 0;
 	m = modelloader->GetModelForName( name, IModelLoader::FMODELLOADER_CLIENT );
+	const double elapsed = learn || profile ? Plat_FloatTime() - start : 0;
+	if ( profile )
+	{
+		++g_TimeDemoRender.times.post.misses;
+		g_TimeDemoRender.times.post.lazyLoad += elapsed;
+	}
+	if ( m && learn && elapsed >= 0.0005 )
+		s_SlowModels.Remember( m_szLevelFileName, name );
 	if ( !m )
 	{
 		const CPrecacheUserData *data = CL_GetPrecacheUserData( m_pModelPrecacheTable, index );
@@ -857,6 +913,12 @@ void CClientState::SetModel( int tableIndex )
 	}
 	else if ( CommandLine()->FindParm( "-preload" ) )
 	{
+		bLoadNow = true;
+	}
+	else if ( !bLoadNow && tableIndex > 1 && m_nSignonState == SIGNONSTATE_NEW &&
+		cl_preload_slow_models.GetBool() && s_SlowModels.Contains( m_szLevelFileName, name ) )
+	{
+		++s_nLearnedPreloads;
 		bLoadNow = true;
 	}
 
@@ -1845,7 +1907,10 @@ void CClientState::FinishSignonState_New()
 	// longer pure, but would be unloaded in fully connected anyway.
 	CL_CheckForPureServerWhitelist( m_pPendingPureFileReloads );
 
+	s_nLearnedPreloads = 0;
 	CL_InstallAndInvokeClientStringTableCallbacks();
+	if ( demoplayer->IsPlayingBack() )
+		ConMsg( "Model preload: %d additional requests from level history\n", s_nLearnedPreloads );
 
 	materials->CacheUsedMaterials();
 
