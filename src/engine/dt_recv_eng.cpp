@@ -551,20 +551,12 @@ bool RecvTable_Decode(
 		}
 
 		DecodeInfo decodeInfo;
-		decodeInfo.m_pStruct = theStack.GetCurStructBase();
-		
-		if ( pProp )
-		{
-			decodeInfo.m_pData = theStack.GetCurStructBase() + pProp->GetOffset();
-		}
-		else
-		{
-			// They're allowed to be missing props here if they're playing back a demo.
-			// This allows us to change the datatables and still preserve old demos.
-			decodeInfo.m_pData = NULL;
-		}
-
-		decodeInfo.m_pRecvProp = theStack.IsCurProxyValid() ? pProp : NULL; // Just skip the data if the proxies are screwed.
+		// Old demos can omit a receive property. A proxy may also return
+		// null. Consume the wire value in either case without storing it.
+		unsigned char *base = theStack.GetCurStructBase();
+		decodeInfo.m_pStruct = base;
+		decodeInfo.m_pData = base && pProp ? base + pProp->GetOffset() : NULL;
+		decodeInfo.m_pRecvProp = base ? pProp : NULL;
 		decodeInfo.m_pProp = pDecoder->GetSendProp( iProp );
 		decodeInfo.m_pIn = pIn;
 		decodeInfo.m_ObjectID = objectID;

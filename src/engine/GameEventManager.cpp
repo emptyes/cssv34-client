@@ -155,6 +155,7 @@ void CGameEventManager::Reset()
 	}
 
 	m_GameEvents.Purge();
+	RebuildEventIndex();
 	m_Listeners.PurgeAndDeleteElements();
 	m_EventFiles.RemoveAll();
 	m_EventFileNames.RemoveAll();
@@ -260,6 +261,8 @@ bool CGameEventManager::ParseEventList(SVC_GameEventList *msg)
 
 		descriptor->eventid = id;
 	}
+
+	RebuildEventIndex();
 
 	// force client to answer what events he listens to
 	m_bClientListenersChanged = true;
@@ -690,6 +693,7 @@ void CGameEventManager::ReloadEventDefinitions()
 	{
 		m_GameEvents[j].eventid = j;
 	}
+	RebuildEventIndex();
 }
 
 bool CGameEventManager::AddListener( IGameEventListener2 *listener, const char *event, bool bServerSide )
@@ -835,20 +839,26 @@ CGameEventDescriptor *CGameEventManager::GetEventDescriptor(IGameEvent *event)
 	return gameevent->m_pDescriptor;
 }
 
-CGameEventDescriptor *CGameEventManager::GetEventDescriptor(int eventid) // returns event name or NULL
+void CGameEventManager::RebuildEventIndex()
 {
-	if ( eventid < 0 )
+	for ( int &index : m_EventIndex )
+		index = -1;
+	for ( int i = 0; i < m_GameEvents.Count(); ++i )
+	{
+		const int id = m_GameEvents[i].eventid;
+		// Preserve the first match of the original linear search.
+		if ( (unsigned)id < MAX_EVENT_NUMBER && m_EventIndex[id] == -1 )
+			m_EventIndex[id] = i;
+	}
+}
+
+CGameEventDescriptor *CGameEventManager::GetEventDescriptor( int eventid )
+{
+	if ( (unsigned)eventid >= MAX_EVENT_NUMBER )
 		return NULL;
 
-	for ( int i = 0; i < m_GameEvents.Count(); i++ )
-	{
-		CGameEventDescriptor *descriptor = &m_GameEvents[i];
-
-		if ( descriptor->eventid == eventid )
-			return descriptor;
-	}
-
-	return NULL;
+	int index = m_EventIndex[eventid];
+	return index >= 0 ? &m_GameEvents[index] : NULL;
 }
 
 void CGameEventManager::FreeEvent( IGameEvent *event )

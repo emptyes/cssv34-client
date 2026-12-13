@@ -49,12 +49,15 @@ PackedEntity::~PackedEntity()
 
 bool PackedEntity::AllocAndCopyPadded( const void *pData, unsigned long size )
 {
-	FreeData();
-	
-	unsigned long nBytes = PAD_NUMBER( size, 4 );
+	const unsigned long nBytes = PAD_NUMBER( size, 4 );
 
-	// allocate the memory
-	m_pData = malloc( nBytes );
+	// Repeated baseline updates often use the same padded size. Never
+	// infer spare capacity from a compressed entity's encoded bit count.
+	if ( !m_pData || IsCompressed() || (unsigned long)GetNumBytes() != nBytes )
+	{
+		FreeData();
+		m_pData = malloc( nBytes );
+	}
 
 	if ( !m_pData )
 	{
@@ -63,6 +66,8 @@ bool PackedEntity::AllocAndCopyPadded( const void *pData, unsigned long size )
 	}
 	
 	Q_memcpy( m_pData, pData, size );
+	if ( nBytes > size )
+		Q_memset( (byte *)m_pData + size, 0, nBytes - size );
 	SetNumBits( nBytes * 8 );
 	
 	return true;

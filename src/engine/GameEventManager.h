@@ -151,6 +151,8 @@ protected:
 	bool FireEventIntern( IGameEvent *event, bool bServerSide, bool bClientOnly );
 	CGameEventCallback* FindEventListener( void* listener );
 	
+	void RebuildEventIndex();
+	int m_EventIndex[MAX_EVENT_NUMBER]; // indices survive vector growth
 	CUtlVector<CGameEventDescriptor>	m_GameEvents;	// list of all known events
 	CUtlVector<CGameEventCallback*>		m_Listeners;	// list of all registered listeners
 	CUtlSymbolTable						m_EventFiles;	// list of all loaded event files
