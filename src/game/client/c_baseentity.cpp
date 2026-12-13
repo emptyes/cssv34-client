@@ -42,6 +42,8 @@
 #include "proto_version.h"
 #include <algorithm>
 
+#include "timedemo_render.h"
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -2586,7 +2588,11 @@ void C_BaseEntity::PostDataUpdate( DataUpdateType_t updateType )
 	MarkMessageReceived();
 
 	// Make sure that the correct model is referenced for this entity
+	const bool profilePost = g_pTimeDemoRender && g_pTimeDemoRender->active && g_pTimeDemoRender->current == TD_POSTDATA;
+	const double postStart = profilePost ? Plat_FloatTime() : 0;
 	ValidateModelIndex();
+	if ( profilePost )
+		g_pTimeDemoRender->times.post.model += Plat_FloatTime() - postStart;
 
 	// If this entity was new, then latch in various values no matter what.
 	if ( updateType == DATA_UPDATE_CREATED )

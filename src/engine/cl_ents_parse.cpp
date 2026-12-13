@@ -544,16 +544,36 @@ void CL_MarkEntitiesOutOfPVS( CBitVec<MAX_EDICTS> *pvs_flags )
 
 static void CL_CallPostDataUpdates( CEntityReadInfo &u )
 {
+	TimeDemoPost *stats = g_TimeDemoRender.active ? &g_TimeDemoRender.times.post : nullptr;
 	for ( int i=0; i < u.m_nPostDataUpdateCalls; i++ )
 	{
+		const double beforeLock = stats ? Plat_FloatTime() : 0;
 		MDLCACHE_CRITICAL_SECTION_(g_pMDLCache);
+		if ( stats )
+			stats->lock += Plat_FloatTime() - beforeLock;
 		CPostDataUpdateCall *pCall = &u.m_PostDataUpdateCalls[i];
 	
 		IClientNetworkable *pEnt = entitylist->GetClientNetworkable( pCall->m_iEnt );
 		ErrorIfNot( pEnt, 
 			("CL_CallPostDataUpdates: missing ent %d", pCall->m_iEnt) );
 
+		// The callback can change the entity. Save its static class descriptor first.
+		ClientClass *cc = stats ? pEnt->GetClientClass() : nullptr;
+		const double start = stats ? Plat_FloatTime() : 0;
 		pEnt->PostDataUpdate( pCall->m_UpdateType );
+		if ( stats )
+		{
+			const double elapsed = Plat_FloatTime() - start;
+			++stats->calls;
+			stats->callbacks += elapsed;
+			if ( elapsed > stats->longest )
+			{
+				stats->longest = elapsed;
+				stats->index = pCall->m_iEnt;
+				stats->update = pCall->m_UpdateType;
+				Q_strncpy( stats->networkClass, cc ? cc->m_pNetworkName : "unknown", sizeof( stats->networkClass ) );
+			}
+		}
 	}
 }
 

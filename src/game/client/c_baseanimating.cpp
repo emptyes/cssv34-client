@@ -60,6 +60,8 @@
 #include "c_baseobject.h"
 #endif
 
+#include "timedemo_render.h"
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -4458,6 +4460,8 @@ void C_BaseAnimating::PostDataUpdate( DataUpdateType_t updateType )
 {
 	BaseClass::PostDataUpdate( updateType );
 
+	const bool profilePost = g_pTimeDemoRender && g_pTimeDemoRender->active && g_pTimeDemoRender->current == TD_POSTDATA;
+	const double postStart = profilePost ? Plat_FloatTime() : 0;
 	if ( m_bClientSideAnimation )
 	{
 		SetCycle( m_flOldCycle );
@@ -4468,29 +4472,13 @@ void C_BaseAnimating::PostDataUpdate( DataUpdateType_t updateType )
 		RemoveFromClientSideAnimationList();
 	}
 
-	bool bBoneControllersChanged = false;
+	// Only the combined change flag is used. Stop at the first difference.
+	bool bAnimationChanged = m_flOldCycle != GetCycle();
+	for ( int i = 0; i < MAXSTUDIOBONECTRLS && !bAnimationChanged; ++i )
+		bAnimationChanged = m_flOldEncodedController[i] != m_flEncodedController[i];
+	for ( int i = 0; i < MAXSTUDIOPOSEPARAM && !bAnimationChanged; ++i )
+		bAnimationChanged = m_flOldPoseParameters[i] != m_flPoseParameter[i];
 
-	int i;
-	for ( i=0;i<MAXSTUDIOBONECTRLS && !bBoneControllersChanged;i++ )
-	{
-		if ( m_flOldEncodedController[i] != m_flEncodedController[i] )
-		{
-			bBoneControllersChanged = true;
-		}
-	}
-
-	bool bPoseParametersChanged = false;
-
-	for ( i=0;i<MAXSTUDIOPOSEPARAM && !bPoseParametersChanged;i++ )
-	{
-		if ( m_flOldPoseParameters[i] != m_flPoseParameter[i] )
-		{
-			bPoseParametersChanged = true;
-		}
-	}
-
-	// Cycle change? Then re-render
-	bool bAnimationChanged = m_flOldCycle != GetCycle() || bBoneControllersChanged || bPoseParametersChanged;
 	bool bSequenceChanged = m_nOldSequence != GetSequence();
 	bool bScaleChanged = ( m_flOldModelScale != GetModelScale() );
 	if ( bAnimationChanged || bSequenceChanged || bScaleChanged )
@@ -4519,6 +4507,8 @@ void C_BaseAnimating::PostDataUpdate( DataUpdateType_t updateType )
 			m_iv_flCycle.Reset();
 		}
 	}
+	if ( profilePost )
+		g_pTimeDemoRender->times.post.animation += Plat_FloatTime() - postStart;
 }
 
 //-----------------------------------------------------------------------------

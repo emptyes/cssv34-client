@@ -58,6 +58,8 @@
 // NVNT haptics system interface
 #include "haptics/ihaptics.h"
 
+#include "timedemo_render.h"
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -617,6 +619,11 @@ void C_BasePlayer::SetObserverMode ( int iNewMode )
 		m_iObserverMode = iNewMode;
 		if ( IsLocalPlayer() )
 		{
+			if ( g_pTimeDemoRender && g_pTimeDemoRender->active )
+			{
+				++g_pTimeDemoRender->times.post.observerChanges;
+				g_pTimeDemoRender->times.post.observerMode = iNewMode;
+			}
 			// On a change of viewing mode or target, we may want to reset both head and torso to point at the new target.
 			g_ClientVirtualReality.AlignTorsoAndViewToWeapon();
 		}

@@ -4,7 +4,7 @@
 #include "tier0/platform.h"
 
 // Optional engine/client interface. Bump the version if the layout changes.
-#define TIMEDEMO_RENDER_VERSION "TimeDemoRender003"
+#define TIMEDEMO_RENDER_VERSION "TimeDemoRender004"
 
 enum TimeDemoPass
 {
@@ -15,9 +15,53 @@ enum TimeDemoPass
 	TD_COUNT
 };
 
+// These samples overlap the parent passes. Never add them to frame time.
+struct TimeDemoPost
+{
+	int calls, index, update, observerChanges, observerMode;
+	double lock, callbacks, model, animation, longest;
+	char networkClass[64];
+
+	void Merge( const TimeDemoPost &p )
+	{
+		calls += p.calls;
+		lock += p.lock;
+		callbacks += p.callbacks;
+		model += p.model;
+		animation += p.animation;
+		if ( p.observerChanges )
+		{
+			observerChanges += p.observerChanges;
+			observerMode = p.observerMode;
+		}
+		if ( p.longest > longest )
+		{
+			longest = p.longest;
+			index = p.index;
+			update = p.update;
+			for ( unsigned i = 0; i < sizeof( networkClass ); ++i )
+				networkClass[i] = p.networkClass[i];
+		}
+	}
+};
+
+struct TimeDemoGlyphs
+{
+	int count, uploads, height, downloads;
+	unsigned font, code;
+	double raster, upload, lock, longest;
+	char face[64];
+	double longestUpload;
+	unsigned uploadCode, uploadFont;
+	int batch;
+	char uploadFace[64];
+};
+
 struct TimeDemoTimes
 {
 	double seconds[TD_COUNT];
+	TimeDemoPost post;
+	TimeDemoGlyphs glyphs;
 };
 
 // Main thread only. Charge each interval to the innermost pass, including
@@ -40,6 +84,8 @@ struct TimeDemoRender
 		if ( clientFrame != frame )
 			clientTimes = {};
 		clientFrame = frame;
+		clientTimes.post.Merge( times.post );
+		// Glyph details are reported for rendering only.
 		for ( int i = 0; i < TD_COUNT; ++i )
 			clientTimes.seconds[i] += times.seconds[i];
 	}
