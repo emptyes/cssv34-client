@@ -1813,6 +1813,8 @@ bool CDemoPlayer::StartPlayback( const char *filename, bool bAsTimeDemo )
 	m_ClientPeak = {};
 	m_GlyphPeak = 0;
 	m_GlyphPeakTick = -1;
+	m_GlyphDetails = {};
+	m_PostPeak = {};
 	m_nSlowFrameCount = 0;
 	m_nTimeDemoPacketTick = -1;
 	m_nTimeDemoCurrentFrame = -1;
@@ -1879,11 +1881,19 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 			if ( frame > 0 && haveClient && client > m_ClientPeak.seconds )
 				m_ClientPeak = { frame, packetTick, client, g_TimeDemoRender.clientTimes };
 
+			if ( frame > 0 && haveClient )
+			{
+				const double post = g_TimeDemoRender.clientTimes.seconds[TD_POSTDATA];
+				if ( post > m_PostPeak.seconds )
+					m_PostPeak = { frame, packetTick, post, g_TimeDemoRender.clientTimes };
+			}
+
 			const double glyphs = g_TimeDemoRender.times.seconds[TD_GLYPHS];
 			if ( frame > 0 && glyphs > m_GlyphPeak )
 			{
 				m_GlyphPeak = glyphs;
 				m_GlyphPeakTick = packetTick;
+				m_GlyphDetails = g_TimeDemoRender.times.glyphs;
 			}
 			if ( frame > 0 && m_MaterialFrame.hasPrevious && m_MaterialFrame.previous.stages.calls )
 			{
@@ -1979,6 +1989,28 @@ static void PrintEntityTimes( const double *c )
 		c[TD_PVS]*1000, c[TD_NET_NOTIFY]*1000, c[TD_ENTITIES]*1000 );
 }
 
+static void PrintPostDetails( const TimeDemoPost &p )
+{
+	if ( !p.calls )
+		return;
+
+	ConMsg( "    post (ms): %d calls, MDLCache lock %.3f, callbacks %.3f (model %.3f, animation %.3f), observer changes %d, last mode %d\n",
+		p.calls, p.lock*1000, p.callbacks*1000, p.model*1000, p.animation*1000, p.observerChanges,
+		p.observerChanges ? p.observerMode : -1 );
+	ConMsg( "    longest callback: %s #%d update %d, %.3f ms\n", p.networkClass, p.index, p.update, p.longest*1000 );
+}
+
+static void PrintGlyphDetails( const TimeDemoGlyphs &g )
+{
+	if ( !g.count )
+		return;
+
+	ConMsg( "    glyphs (ms): %d raster %.3f, %d uploads %.3f (downloads %d, material lock %.3f)\n",
+		g.count, g.raster*1000, g.uploads, g.upload*1000, g.downloads, g.lock*1000 );
+	ConMsg( "    longest raster: %s #%u height %d U+%04X %.3f ms, longest upload: %s #%u first U+%04X count %d %.3f ms\n",
+		g.face, g.font, g.height, g.code, g.longest*1000, g.uploadFace, g.uploadFont, g.uploadCode, g.batch, g.longestUpload*1000 );
+}
+
 void CDemoPlayer::WriteTimeDemoResults( void )
 {
 	int		frames;
@@ -2013,8 +2045,17 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 				c[TD_PANELS]*1000, c[TD_SPECTATOR]*1000, c[TD_GLYPHS]*1000, c[TD_OTHER]*1000 );
 			PrintEntityTimes( c );
 		}
+		if ( m_PostPeak.frame )
+		{
+			ConMsg( "PostDataUpdate peak frame %d dem_tick %d: %.3f ms\n",
+				m_PostPeak.frame, m_PostPeak.packetTick, m_PostPeak.seconds*1000 );
+			PrintPostDetails( m_PostPeak.passes.post );
+		}
 		if ( m_GlyphPeak > 0 )
+		{
 			ConMsg( "Render glyph misses peak %.3f ms at dem_tick %d\n", m_GlyphPeak*1000, m_GlyphPeakTick );
+			PrintGlyphDetails( m_GlyphDetails );
+		}
 		ConMsg( "Slowest complete frames (ms)\n" );
 		if ( !g_TimeDemoRender.hasClient )
 			ConMsg( "Client render breakdown unavailable (included in other)\n" );
@@ -2029,6 +2070,8 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 				c[TD_READ]*1000, EntityTotal( c )*1000, c[TD_MESSAGES]*1000, c[TD_PACKET_END]*1000,
 				c[TD_PANELS]*1000, c[TD_SPECTATOR]*1000, c[TD_OTHER]*1000 );
 			PrintEntityTimes( c );
+			PrintPostDetails( f.clientPasses.post );
+			PrintGlyphDetails( f.passes.glyphs );
 			const double *t = f.passes.seconds;
 			if ( g_TimeDemoRender.hasSurface )
 				ConMsg( "    glyph misses (ms): client %.3f, render %.3f\n", c[TD_GLYPHS]*1000, t[TD_GLYPHS]*1000 );

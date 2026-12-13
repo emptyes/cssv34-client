@@ -139,6 +139,8 @@ public:
 	} m_ClientPeak = {};
 	double m_GlyphPeak = 0;
 	int m_GlyphPeakTick = -1;
+	TimeDemoGlyphs m_GlyphDetails = {};
+	ClientPeak_t m_PostPeak = {};
 	TimeDemoMaterial *m_pMaterialTimer = nullptr;
 	TimeDemoMaterial m_MaterialFrame = {};
 	struct PresentStats_t

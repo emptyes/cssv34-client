@@ -86,7 +86,12 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   client before comparing cold runs. The `entity stages` line breaks down the
   existing entities total into prediction, baseline synchronization, decoding,
   PostDataUpdate, visibility changes, frame stage notifications and other work.
-  Use matching engine, client and vguimatsurface binaries for these timings.
+  The post peak includes MDLCache acquisition and callbacks. Model validation
+  and animation are subsets of callback time. Observer changes count local
+  mode transitions. Glyph details show the slowest raster and first code point
+  of the slowest upload batch. Material lock time is included in upload time.
+  A lock measurement covers the entire acquisition call, including any wait.
+  Use matching engine, client, materialsystem and vguimatsurface binaries.
 
   With a matching material system, the `end` line shows the actual rendering mode
   (0 synchronous, 2 threaded) and the host time spent preparing, waiting for the
