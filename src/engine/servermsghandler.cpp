@@ -768,8 +768,25 @@ bool CClientState::ProcessGameEvent(SVC_GameEvent *msg)
 
 	if ( g_TimeDemoRender.active && g_TimeDemoRender.current == TD_READ )
 		++g_TimeDemoRender.times.network.events;
-	CTimeDemoNetworkScope dispatch( TD_READ, &TimeDemoNetwork::dispatch );
+	TimeDemoNetwork *stats = g_TimeDemoRender.active && g_TimeDemoRender.current == TD_READ ?
+		&g_TimeDemoRender.times.network : nullptr;
+	double *category = nullptr;
+	if ( stats )
+	{
+		if ( !Q_strcmp( event->GetName(), "player_spawn" ) )
+			category = &stats->spawn;
+		else if ( !Q_strcmp( event->GetName(), "round_start" ) )
+			category = &stats->round;
+	}
+	const double begin = stats ? Plat_FloatTime() : 0;
 	g_GameEventManager.FireEventClientSide( event );
+	if ( stats )
+	{
+		const double elapsed = Plat_FloatTime() - begin;
+		stats->dispatch += elapsed;
+		if ( category )
+			*category += elapsed;
+	}
 
 	return true;
 }

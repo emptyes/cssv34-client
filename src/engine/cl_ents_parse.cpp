@@ -107,9 +107,26 @@ void SpewToFile( char const* pFmt, ... )
 
 #endif // DEBUG_NETWORKING
 
-//-----------------------------------------------------------------------------
-// 
-//-----------------------------------------------------------------------------
+static void RecordEntityTime( TimeDemoNetwork &n, double begin, ClientClass *cls, bool creating )
+{
+	const double elapsed = Plat_FloatTime() - begin;
+	if ( creating )
+	{
+		++n.creates;
+		n.create += elapsed;
+	}
+	else
+	{
+		++n.deletes;
+		n.destroy += elapsed;
+	}
+	if ( elapsed > n.entity.seconds )
+	{
+		n.entity.seconds = elapsed;
+		n.entity.creating = creating;
+		Q_strncpy( n.entity.name, cls ? cls->m_pNetworkName : "unknown", sizeof( n.entity.name ) );
+	}
+}
 
 
 //-----------------------------------------------------------------------------
@@ -132,7 +149,11 @@ void CL_DeleteDLLEntity( int iEnt, const char *reason, bool bOnRecreatingAllEnti
 			pNet->SetDestroyedOnRecreateEntities();
 		}
 
+		const bool sample = g_TimeDemoRender.active && g_TimeDemoRender.current == TD_DECODE;
+		const double begin = sample ? Plat_FloatTime() : 0;
 		pNet->Release();
+		if ( sample )
+			RecordEntityTime( g_TimeDemoRender.times.network, begin, pClientClass, false );
 	}
 }
 
@@ -163,7 +184,12 @@ IClientNetworkable* CL_CreateDLLEntity( int iEnt, int iClass, int iSerialNum )
 		}
 
 		// Create the entity.
-		return pClientClass->m_pCreateFn( iEnt, iSerialNum );
+		const bool sample = g_TimeDemoRender.active && g_TimeDemoRender.current == TD_DECODE;
+		const double begin = sample ? Plat_FloatTime() : 0;
+		IClientNetworkable *result = pClientClass->m_pCreateFn( iEnt, iSerialNum );
+		if ( sample )
+			RecordEntityTime( g_TimeDemoRender.times.network, begin, pClientClass, true );
+		return result;
 	}
 
 	Assert(false);
@@ -386,7 +412,10 @@ void CL_CopyNewEntity(
 		}
 
 		// set the other baseline
-		cl.SetEntityBaseline( (u.m_nBaseline==0)?1:0, pClass, u.m_nNewEntity, packedData, writeBuf.GetNumBytesWritten() );
+		{
+			CTimeDemoNetworkScope sample( TD_DECODE, &TimeDemoNetwork::store );
+			cl.SetEntityBaseline( (u.m_nBaseline==0)?1:0, pClass, u.m_nNewEntity, packedData, writeBuf.GetNumBytesWritten() );
+		}
 
 		fromBuf.StartReading( packedData, writeBuf.GetNumBytesWritten() );
 
@@ -530,11 +559,15 @@ void CL_MarkEntitiesOutOfPVS( CBitVec<MAX_EDICTS> *pvs_flags )
 		if ( !curstate && newstate )
 		{
 			// Inform the client entity list that the entity entered the PVS
+			if ( g_TimeDemoRender.active && g_TimeDemoRender.current == TD_PVS )
+				++g_TimeDemoRender.times.network.enters;
 			ent->NotifyShouldTransmit( SHOULDTRANSMIT_START );
 		}
 		else if ( curstate && !newstate )
 		{
 			// Inform the client entity list that the entity left the PVS
+			if ( g_TimeDemoRender.active && g_TimeDemoRender.current == TD_PVS )
+				++g_TimeDemoRender.times.network.leaves;
 			ent->NotifyShouldTransmit( SHOULDTRANSMIT_END );
 #ifndef _XBOX
 			CL_RecordLeavePVS( i );

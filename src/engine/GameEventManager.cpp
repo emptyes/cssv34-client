@@ -15,6 +15,9 @@
 #include "client.h"
 #include "tier0/vprof.h"
 
+#include "timedemo_render.h"
+#include <typeinfo>
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -412,6 +415,9 @@ bool CGameEventManager::FireEventIntern( IGameEvent *event, bool bServerOnly, bo
 
 	tmZoneFiltered( TELEMETRY_LEVEL0, 50, TMZF_NONE, "%s (name: %s listeners: %d)", __FUNCTION__, tmDynamicString( TELEMETRY_LEVEL0, event->GetName() ), descriptor->listeners.Count() );
 
+	TimeDemoNetwork *stats = bClientOnly && ThreadInMainThread() && g_TimeDemoRender.active &&
+		g_TimeDemoRender.current == TD_READ ? &g_TimeDemoRender.times.network : nullptr;
+
 	// show game events in console
 	if ( net_showevents.GetInt() > 0 )
 	{
@@ -451,6 +457,9 @@ bool CGameEventManager::FireEventIntern( IGameEvent *event, bool bServerOnly, bo
 
 		// TODO optimized the serialize event for clients, call only once and not per client
 
+		// Capture type before dispatch: callbacks may unregister themselves.
+		const std::type_info *type = nullptr;
+		double begin = 0;
 		// fire event in this listener module
 		if ( listener->m_nListenerType == CLIENTSIDE_OLD ||
 			 listener->m_nListenerType == SERVERSIDE_OLD )
@@ -461,6 +470,11 @@ bool CGameEventManager::FireEventIntern( IGameEvent *event, bool bServerOnly, bo
 			IGameEventListener *pCallback = static_cast<IGameEventListener*>(listener->m_pCallback);
 			CGameEvent *pEvent = static_cast<CGameEvent*>(event);
 
+			if ( stats )
+			{
+				type = &typeid( *pCallback );
+				begin = Plat_FloatTime();
+			}
 			pCallback->FireGameEvent( pEvent->m_pDataKeys );
 		}
 		else
@@ -470,8 +484,24 @@ bool CGameEventManager::FireEventIntern( IGameEvent *event, bool bServerOnly, bo
 			// new system
 			IGameEventListener2 *pCallback =  static_cast<IGameEventListener2*>(listener->m_pCallback);
 
+			if ( stats )
+			{
+				type = &typeid( *pCallback );
+				begin = Plat_FloatTime();
+			}
 			pCallback->FireGameEvent( event );
-		}	 
+		}
+		if ( stats )
+		{
+			const double elapsed = Plat_FloatTime() - begin;
+			++stats->listeners;
+			if ( elapsed > stats->listener.seconds )
+			{
+				stats->listener.seconds = elapsed;
+				Q_strncpy( stats->listener.event, descriptor->name, sizeof( stats->listener.event ) );
+				Q_strncpy( stats->listener.name, type->name(), sizeof( stats->listener.name ) );
+			}
+		}
 	}
 
 	// free event resources

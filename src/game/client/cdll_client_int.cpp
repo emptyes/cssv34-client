@@ -2304,8 +2304,22 @@ void UpdatePVSNotifiers()
 void OnRenderStart()
 {
 	VPROF( "OnRenderStart" );
+	TimeDemoStart *details = g_pTimeDemoRender && g_pTimeDemoRender->active &&
+		g_pTimeDemoRender->current == TD_START ? &g_pTimeDemoRender->times.start : nullptr;
+	double last = details ? Plat_FloatTime() : 0;
+	auto mark = [&]( double TimeDemoStart::*field )
+	{
+		if ( details )
+		{
+			const double now = Plat_FloatTime();
+			details->*field += now - last;
+			last = now;
+		}
+	};
+
 	MDLCACHE_CRITICAL_SECTION();
 	MDLCACHE_COARSE_LOCK();
+	mark( &TimeDemoStart::lock );
 
 #ifdef PORTAL
 	g_pPortalRender->UpdatePortalPixelVisibility(); //updating this one or two lines before querying again just isn't cutting it. Update as soon as it's cheap to do so.
@@ -2321,6 +2335,7 @@ void OnRenderStart()
 		PREDICTION_TRACKVALUECHANGESCOPE( "interpolation" );
 		C_BaseEntity::InterpolateServerEntities();
 	}
+	mark( &TimeDemoStart::interpolate );
 
 	{
 		// vprof node for this bloc of math
@@ -2350,14 +2365,17 @@ void OnRenderStart()
 	view->OnRenderStart();
 
 	RopeManager()->OnRenderStart();
+	mark( &TimeDemoStart::view );
 	
 	// This will place all entities in the correct position in world space and in the KD-tree
 	C_BaseAnimating::UpdateClientSideAnimations();
+	mark( &TimeDemoStart::animations );
 
 	partition->SuppressLists( PARTITION_ALL_CLIENT_EDICTS, false );
 
 	// Process OnDataChanged events.
 	ProcessOnDataChangedEvents();
+	mark( &TimeDemoStart::changed );
 
 	// Reset the overlay alpha. Entities can change the state of this in their think functions.
 	g_SmokeFogOverlayAlpha = 0;	
@@ -2371,9 +2389,12 @@ void OnRenderStart()
 
 	// Simulate all the entities.
 	SimulateEntities();
+	mark( &TimeDemoStart::simulate );
 	PhysicsSimulate();
+	mark( &TimeDemoStart::physics );
 
 	C_BaseAnimating::ThreadedBoneSetup();
+	mark( &TimeDemoStart::bones );
 
 	{
 		VPROF_("Client TempEnts", 0, VPROF_BUDGETGROUP_CLIENT_SIM, false, BUDGETFLAG_CLIENT);
@@ -2389,6 +2410,7 @@ void OnRenderStart()
 		// Lock the frame from beam additions
 		SetBeamCreationAllowed( false );
 	}
+	mark( &TimeDemoStart::effects );
 
 	// Update particle effects (eventually, the effects should use Simulate() instead of having
 	// their own update system).
@@ -2399,6 +2421,7 @@ void OnRenderStart()
 		VPROF_BUDGET( "ParticleMgr()->Simulate", VPROF_BUDGETGROUP_PARTICLE_SIMULATION );
 		ParticleMgr()->Simulate( gpGlobals->frametime );
 	}
+	mark( &TimeDemoStart::particles );
 
 	// Now that the view model's position is setup and aiments are marked dirty, update
 	// their positions so they're in the leaf system correctly.
@@ -2418,6 +2441,7 @@ void OnRenderStart()
 
 	// Finally, link all the entities into the leaf system right before rendering.
 	C_BaseEntity::AddVisibleEntities();
+	mark( &TimeDemoStart::visible );
 }
 
 

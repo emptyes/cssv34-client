@@ -1815,6 +1815,7 @@ bool CDemoPlayer::StartPlayback( const char *filename, bool bAsTimeDemo )
 	m_GlyphPeakTick = -1;
 	m_GlyphDetails = {};
 	m_PostPeak = {};
+	m_StartPeak = {};
 	m_nSlowFrameCount = 0;
 	m_nTimeDemoPacketTick = -1;
 	m_nTimeDemoCurrentFrame = -1;
@@ -1887,6 +1888,10 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 				if ( post > m_PostPeak.seconds )
 					m_PostPeak = { frame, packetTick, post, g_TimeDemoRender.clientTimes };
 			}
+
+			const double start = g_TimeDemoRender.times.seconds[TD_START];
+			if ( frame > 0 && start > m_StartPeak.seconds )
+				m_StartPeak = { frame, packetTick, start, g_TimeDemoRender.times };
 
 			const double glyphs = g_TimeDemoRender.times.seconds[TD_GLYPHS];
 			if ( frame > 0 && glyphs > m_GlyphPeak )
@@ -1995,6 +2000,22 @@ static void PrintNetworkTimes( const TimeDemoNetwork &n )
 		n.events, n.unpack*1000, n.dispatch*1000, n.sounds, n.soundQueue*1000 );
 	ConMsg( "    decode (ms): %d updates, %d properties, pre %.3f, tables %.3f, merge %.3f\n",
 		n.updates, n.properties, n.preUpdate*1000, n.tables*1000, n.merge*1000 );
+	if ( n.listeners )
+		ConMsg( "    events (ms): player_spawn %.3f, round_start %.3f (props %.3f, audio %.3f), %d callbacks, peak %s / %s %.3f\n",
+			n.spawn*1000, n.round*1000, n.props*1000, n.audio*1000, n.listeners,
+			n.listener.event, n.listener.name, n.listener.seconds*1000 );
+	ConMsg( "    lifetime (ms): create %d %.3f, release %d %.3f, baseline write %.3f, PVS in %d out %d\n",
+		n.creates, n.create*1000, n.deletes, n.destroy*1000, n.store*1000, n.enters, n.leaves );
+	if ( n.entity.seconds > 0 )
+		ConMsg( "    lifetime peak: %s %s %.3f ms\n", n.entity.creating ? "create" : "release",
+			n.entity.name, n.entity.seconds*1000 );
+}
+
+static void PrintStartTimes( const TimeDemoStart &s )
+{
+	ConMsg( "    start (ms): lock %.3f, interpolate %.3f, view %.3f, animations %.3f, changed %.3f, simulate %.3f, physics %.3f, bones %.3f, effects %.3f, particles %.3f, visible %.3f\n",
+		s.lock*1000, s.interpolate*1000, s.view*1000, s.animations*1000, s.changed*1000, s.simulate*1000,
+		s.physics*1000, s.bones*1000, s.effects*1000, s.particles*1000, s.visible*1000 );
 }
 
 static void PrintPostDetails( const TimeDemoPost &p )
@@ -2062,6 +2083,12 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 				m_PostPeak.frame, m_PostPeak.packetTick, m_PostPeak.seconds*1000 );
 			PrintPostDetails( m_PostPeak.passes.post );
 		}
+		if ( m_StartPeak.frame && g_TimeDemoRender.hasClient )
+		{
+			ConMsg( "Render start peak frame %d dem_tick %d: %.3f ms\n",
+				m_StartPeak.frame, m_StartPeak.packetTick, m_StartPeak.seconds*1000 );
+			PrintStartTimes( m_StartPeak.passes.start );
+		}
 		if ( m_GlyphPeak > 0 )
 		{
 			ConMsg( "Render glyph misses peak %.3f ms at dem_tick %d\n", m_GlyphPeak*1000, m_GlyphPeakTick );
@@ -2083,6 +2110,8 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 			PrintEntityTimes( c );
 			PrintNetworkTimes( f.clientPasses.network );
 			PrintPostDetails( f.clientPasses.post );
+			if ( g_TimeDemoRender.hasClient )
+				PrintStartTimes( f.passes.start );
 			PrintGlyphDetails( f.passes.glyphs );
 			const double *t = f.passes.seconds;
 			if ( g_TimeDemoRender.hasSurface )

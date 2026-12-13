@@ -90,6 +90,12 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   listener dispatch and sound queue processing within `read`. The `decode`
   line shows entity updates, property count, PreDataUpdate, receive table
   decoding and baseline merging. These timings overlap their parent totals.
+  `events` separates player spawns and round starts, including prop recreation
+  and audio reset, and names the slowest individual listener. `lifetime` reports
+  entity creation, release and baseline writes during decoding, plus PVS transitions.
+  The render-start peak is also reported independently. Its intervals include
+  adjacent setup work, e.g. `view` includes bone cache invalidation and camera
+  setup, and `visible` includes attachment updates and leaf system insertion.
   The post peak includes MDLCache acquisition and callbacks. Model validation
   and animation are subsets of callback time. Observer changes count local
   mode transitions. Glyph details show the slowest raster and first code point

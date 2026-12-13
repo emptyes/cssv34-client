@@ -4,7 +4,7 @@
 #include "tier0/platform.h"
 
 // Optional engine/client interface. Bump the version if the layout changes.
-#define TIMEDEMO_RENDER_VERSION "TimeDemoRender006"
+#define TIMEDEMO_RENDER_VERSION "TimeDemoRender007"
 
 enum TimeDemoPass
 {
@@ -64,11 +64,30 @@ struct TimeDemoGlyphs
 	char uploadFace[64];
 };
 
-// Nested work already charged to TD_READ or TD_DECODE.
+struct TimeDemoStart
+{
+	double lock, interpolate, view, animations, changed, simulate, physics, bones, effects, particles, visible;
+};
+
+// Nested work already charged to TD_READ, TD_DECODE or TD_PVS.
 struct TimeDemoNetwork
 {
 	int events, sounds, updates, properties;
 	double unpack, dispatch, soundQueue, preUpdate, tables, merge;
+
+	int listeners, creates, deletes, enters, leaves;
+	double spawn, round, props, audio, create, destroy, store;
+	struct ListenerPeak
+	{
+		double seconds;
+		char event[64], name[96];
+	} listener;
+	struct EntityPeak
+	{
+		double seconds;
+		bool creating;
+		char name[64];
+	} entity;
 
 	void Merge( const TimeDemoNetwork &n )
 	{
@@ -82,6 +101,22 @@ struct TimeDemoNetwork
 		preUpdate += n.preUpdate;
 		tables += n.tables;
 		merge += n.merge;
+		listeners += n.listeners;
+		creates += n.creates;
+		deletes += n.deletes;
+		enters += n.enters;
+		leaves += n.leaves;
+		spawn += n.spawn;
+		round += n.round;
+		props += n.props;
+		audio += n.audio;
+		create += n.create;
+		destroy += n.destroy;
+		store += n.store;
+		if ( n.listener.seconds > listener.seconds )
+			listener = n.listener;
+		if ( n.entity.seconds > entity.seconds )
+			entity = n.entity;
 	}
 };
 
@@ -91,6 +126,7 @@ struct TimeDemoTimes
 	TimeDemoPost post;
 	TimeDemoNetwork network;
 	TimeDemoGlyphs glyphs;
+	TimeDemoStart start;
 };
 
 // Main thread only. Charge each interval to the innermost pass, including

@@ -6,6 +6,7 @@
 //
 //===========================================================================//
 #include "cbase.h"
+#include "timedemo_render.h"
 #include "hud.h"
 #include "clientmode_csnormal.h"
 #include "cstrikespectatorgui.h"
@@ -480,7 +481,12 @@ void ClientModeCSNormal::FireGameEvent( IGameEvent *event )
 	if ( Q_strcmp( "round_start", eventname ) == 0 )
 	{
 		// recreate all client side physics props
+		TimeDemoNetwork *stats = g_pTimeDemoRender && g_pTimeDemoRender->active &&
+			g_pTimeDemoRender->current == TD_READ ? &g_pTimeDemoRender->times.network : nullptr;
+		double begin = stats ? Plat_FloatTime() : 0;
 		C_PhysPropClientside::RecreateAll();
+		if ( stats )
+			stats->props += Plat_FloatTime() - begin;
 
 		// remove hostage ragdolls
 		for ( int i=0; i<g_HostageRagdolls.Count(); ++i )
@@ -497,9 +503,13 @@ void ClientModeCSNormal::FireGameEvent( IGameEvent *event )
 		engine->ClientCmd( "r_cleardecals\n" );
 
 		//stop any looping sounds
+		if ( stats )
+			begin = Plat_FloatTime();
 		enginesound->StopAllSounds( true );
 
 		Soundscape_OnStopAllSounds();	// Tell the soundscape system.
+		if ( stats )
+			stats->audio += Plat_FloatTime() - begin;
 	}
 
 
