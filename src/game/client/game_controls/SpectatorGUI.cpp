@@ -599,6 +599,11 @@ bool CSpectatorGUI::ShouldShowPlayerLabel( int specmode )
 //-----------------------------------------------------------------------------
 void CSpectatorGUI::Update()
 {
+	UpdateSpectatorPanel( true );
+}
+
+void CSpectatorGUI::UpdateSpectatorPanel( bool showExtraInfo )
+{
 	int wide, tall;
 	int bx, by, bwide, btall;
 
@@ -688,17 +693,21 @@ void CSpectatorGUI::Update()
 	}
 	else
 	{
-		// otherwise show map name
-		Q_FileBase( engine->GetLevelName(), tempstr, sizeof(tempstr) );
+		// In CS this label can show the account instead of the map.
+		if ( showExtraInfo )
+		{
+			Q_FileBase( engine->GetLevelName(), tempstr, sizeof(tempstr) );
 
-		wchar_t wMapName[64];
-		g_pVGuiLocalize->ConvertANSIToUnicode(tempstr,wMapName,sizeof(wMapName));
-		g_pVGuiLocalize->ConstructString( szEtxraInfo,sizeof( szEtxraInfo ), g_pVGuiLocalize->Find("#Spec_Map" ),1, wMapName );
+			wchar_t wMapName[64];
+			g_pVGuiLocalize->ConvertANSIToUnicode(tempstr,wMapName,sizeof(wMapName));
+			g_pVGuiLocalize->ConstructString( szEtxraInfo,sizeof( szEtxraInfo ), g_pVGuiLocalize->Find("#Spec_Map" ),1, wMapName );
+		}
 
 		g_pVGuiLocalize->ConvertANSIToUnicode( "" ,szTitleLabel,sizeof(szTitleLabel));
 	}
 
-	SetLabelText("extrainfo", szEtxraInfo );
+	if ( showExtraInfo )
+		SetLabelText("extrainfo", szEtxraInfo );
 	SetLabelText("titlelabel", szTitleLabel );
 }
 

@@ -82,6 +82,10 @@ CCSSpectatorGUI::CCSSpectatorGUI(IViewPort *pViewPort) : CSpectatorGUI(pViewPort
 	m_pDivider =	NULL;
 	m_pExtraInfo =	NULL;
 
+	m_nLastAccount = -1;
+	m_nLastTime = -1;
+	m_nLastSpecMode = -1;
+	m_nLastSpecTarget = NULL;
 	m_modifiedWidths = false;
 
 	m_scoreWidth = 0;
@@ -188,7 +192,7 @@ void CCSSpectatorGUI::UpdateTimer()
 	Color timerColor = m_pTimer->GetFgColor();
 	if( g_PlantedC4s.Count() > 0 )
 	{
-		m_pTimer->SetText( "\\" ); // bomb icon  
+		m_pTimer->SetText( L"\\" ); // bomb icon
 		m_pTimerLabel->SetVisible( false );
 
 		if( g_PlantedC4s[0]->m_flNextGlow > gpGlobals->curtime + 0.1f )
@@ -202,7 +206,7 @@ void CCSSpectatorGUI::UpdateTimer()
 
 	timerColor[3] = 255;
 	m_pTimer->SetFgColor( timerColor );
-	m_pTimer->SetText( "e" ); // clock icon
+	m_pTimer->SetText( L"e" ); // clock icon
 	
 	m_nLastTime = (int)( CSGameRules()->GetRoundRemainingTime() );
 
@@ -219,21 +223,10 @@ void CCSSpectatorGUI::UpdateTimer()
 
 void CCSSpectatorGUI::UpdateAccount()
 {
-	C_CSPlayer *player = C_CSPlayer::GetLocalCSPlayer();
-
-	if ( !player )
-		return;
-
-	m_nLastAccount = player->GetAccount();
-
-	if ( (player->GetTeamNumber() == TEAM_TERRORIST) || (player->GetTeamNumber() == TEAM_CT) )
-	{
-		wchar_t szText[ 63 ];
-		_snwprintf ( szText, ARRAYSIZE( szText ), L"$%i", m_nLastAccount );
-		szText[62] = 0;
-
-		SetLabelText( "extrainfo", szText );
-	}
+	wchar_t szText[ 63 ];
+	_snwprintf( szText, ARRAYSIZE( szText ), L"$%i", m_nLastAccount );
+	szText[62] = 0;
+	SetLabelText( "extrainfo", szText );
 }
 
 
@@ -258,19 +251,22 @@ void CCSSpectatorGUI::UpdateAccount()
 
 void CCSSpectatorGUI::Update()
 {
-	BaseClass::Update();
-	
-	C_BasePlayer *pLocalPlayer = C_BasePlayer::GetLocalPlayer();
+	C_CSPlayer *pLocalPlayer = C_CSPlayer::GetLocalCSPlayer();
+	const bool showAccount = pLocalPlayer &&
+		( pLocalPlayer->GetTeamNumber() == TEAM_TERRORIST || pLocalPlayer->GetTeamNumber() == TEAM_CT );
+	UpdateSpectatorPanel( !showAccount );
 
-	if( pLocalPlayer )
+	if ( pLocalPlayer )
 	{
+		m_nLastAccount = pLocalPlayer->GetAccount();
 		m_nLastSpecMode = pLocalPlayer->GetObserverMode();
 		m_nLastSpecTarget = pLocalPlayer->GetObserverTarget();
 	}
 
 	UpdateTimer();
 
-	UpdateAccount();
+	if ( showAccount )
+		UpdateAccount();
 
 	UpdateSpectatorPlayerList();
 
@@ -316,6 +312,9 @@ void CCSSpectatorGUI::ResizeControls( void )
 	int x2, y2, w2, t2;
 
 	StoreWidths();
+	// StoreWidths rejects custom layouts with unequal score widths.
+	if ( !m_pTerScore )
+		return;
 
 	// ensure scores are wide enough
 	int wCT, hCT, wTer, hTer;

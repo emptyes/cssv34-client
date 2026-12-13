@@ -80,6 +80,7 @@ protected:
 	void MoveLabelToFront(const char *textEntryName);
 	void UpdateTimer();
 	void SetLogoImage(const char *image);
+	void UpdateSpectatorPanel( bool showExtraInfo );
 
 protected:	
 	enum { INSET_OFFSET = 2 } ; 
