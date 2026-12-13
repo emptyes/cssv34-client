@@ -66,6 +66,10 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
 - **Benchmarking.** `timedemo <demo>` prints, besides the average FPS, the 1% and 0.1% low FPS
   (average FPS of the slowest 1% / 0.1% of frames), the 99th percentile and the longest frame time.
   The same values are appended to `SourceBench.csv` (delete an old file so its header gets the new columns).
+  The console also lists up to five slowest complete frames, numbered from 1 after warm-up,
+  with the playback tick and time spent in rendering, client processing, client DLL updates
+  and audio. These are elapsed times on the host thread, including waits. They cover only
+  part of the frame and do not measure GPU execution time.
 - **Crosshair.** Besides the classic settings there are `cl_crosshairgap`, `cl_crosshair_drawoutline`,
   `cl_crosshair_outlinethickness`, `cl_crosshair_t` (T-style) and `cl_crosshair_dotsize`; they are also in Options > Extra.
   All of them are client-side only.

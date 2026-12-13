@@ -71,7 +71,7 @@ public: // IDemoPlayer interface implementation:
 	virtual bool	IsLoading( void );
 
 public:	// other public functions
-	void	MarkFrame( float flFPSVariability );
+	void	MarkFrame( float flFPSVariability, double render, double client, double clientDLL, double sound );
 	void	SetBenchframe( int tick, const char *filename );
 	void	ResyncDemoClock( void );
 	bool	CheckPausedPlayback( void );
@@ -118,6 +118,16 @@ public:
 	float			m_flTotalFPSVariability; // Frame rate variability
 	double			m_flTimeDemoLastFrameTime; // Sys_FloatTime() of the previous timed frame, <0 before the first one
 	CUtlVector< float >	m_TimeDemoFrameTimes; // wall clock time of each timed frame, seconds
+	// Only retain the slowest complete frames. No file I/O during playback.
+	struct SlowFrame_t
+	{
+		int frame, tick;
+		float seconds;
+		double render, client, clientDLL, sound;
+	};
+	SlowFrame_t m_SlowFrames[5];
+	int m_nSlowFrameCount = 0;
+
 	int				m_nTimeDemoCurrentFrame; // last frame we read a packet
 	
 	// benchframe stuff

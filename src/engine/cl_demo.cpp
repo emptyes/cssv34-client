@@ -1806,6 +1806,7 @@ bool CDemoPlayer::StartPlayback( const char *filename, bool bAsTimeDemo )
  	cl.m_flNextCmdTime = net_time;
 
 	m_bTimeDemo = bAsTimeDemo;
+	m_nSlowFrameCount = 0;
 	m_nTimeDemoCurrentFrame = -1;
 	m_nTimeDemoStartFrame = -1;
 
@@ -1831,7 +1832,7 @@ bool CDemoPlayer::StartPlayback( const char *filename, bool bAsTimeDemo )
 // Purpose: 
 // Input  : flCurTime - 
 //-----------------------------------------------------------------------------
-void CDemoPlayer::MarkFrame( float flFPSVariability )
+void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double client, double clientDLL, double sound )
 {
 	m_flTotalFPSVariability += flFPSVariability;
 
@@ -1842,7 +1843,27 @@ void CDemoPlayer::MarkFrame( float flFPSVariability )
 		double flNow = Sys_FloatTime();
 		// About 4 hours at 1000 fps; stop recording rather than growing without bound
 		if ( m_TimeDemoFrameTimes.Count() < 16 * 1024 * 1024 )
-			m_TimeDemoFrameTimes.AddToTail( (float)( flNow - m_flTimeDemoLastFrameTime ) );
+		{
+			float seconds = (float)( flNow - m_flTimeDemoLastFrameTime );
+			m_TimeDemoFrameTimes.AddToTail( seconds );
+
+			// Timing starts partway through the first frame, so its segment
+			// times don't describe the same interval as its wall clock time.
+			int frame = host_framecount - m_nTimeDemoStartFrame;
+			if ( frame > 0 && ( m_nSlowFrameCount < ARRAYSIZE( m_SlowFrames ) ||
+				seconds > m_SlowFrames[m_nSlowFrameCount - 1].seconds ) )
+			{
+				if ( m_nSlowFrameCount < ARRAYSIZE( m_SlowFrames ) )
+					++m_nSlowFrameCount;
+				int i = m_nSlowFrameCount - 1;
+				while ( i > 0 && seconds > m_SlowFrames[i - 1].seconds )
+				{
+					m_SlowFrames[i] = m_SlowFrames[i - 1];
+					--i;
+				}
+				m_SlowFrames[i] = { frame, GetPlaybackTick(), seconds, render, client, clientDLL, sound };
+			}
+		}
 		m_flTimeDemoLastFrameTime = flNow;
 	}
 }
@@ -1913,6 +1934,17 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 	{
 		ConMsg( "1%% low %5.2f fps, 0.1%% low %5.2f fps, 99th percentile %5.2f ms/f, max %5.2f ms/f\n",
 			frameStats.m_flLow1FPS, frameStats.m_flLow01FPS, frameStats.m_flP99MS, frameStats.m_flMaxMS );
+	}
+	if ( m_nSlowFrameCount )
+	{
+		ConMsg( "Slowest complete frames (ms)\n" );
+		for ( int i = 0; i < m_nSlowFrameCount; ++i )
+		{
+			const SlowFrame_t &f = m_SlowFrames[i];
+			ConMsg( "  frame %d tick %d: %.3f ms (render %.3f, client %.3f, cl_dll %.3f, sound %.3f)\n",
+				f.frame, f.tick, f.seconds * 1000.0, f.render * 1000.0, f.client * 1000.0,
+				f.clientDLL * 1000.0, f.sound * 1000.0 );
+		}
 	}
 	bool bFileExists = g_pFileSystem->FileExists( "SourceBench.csv" );
 	FileHandle_t fileHandle = g_pFileSystem->Open( "SourceBench.csv", "a+" );

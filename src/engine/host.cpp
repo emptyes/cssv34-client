@@ -2306,8 +2306,6 @@ void CFrameTimer::MarkFrame()
 	float fs_cldll = (deltas[FRAME_SEGMENT_CLDLL])*1000.0;
 	float fs_exec = (deltas[FRAME_SEGMENT_CMD_EXECUTE])*1000.0;
 
-	ResetDeltas();
-
 	frameTime = host_frametime;
 	//frameTime /= 1000.0;
 	if ( frameTime < 0.0001 )
@@ -2474,8 +2472,11 @@ void Host_Speeds()
 {
 	g_HostTimes.MarkFrame();
 #if !defined(DEDICATED)
-	ToClientDemoPlayer( demoplayer )->MarkFrame( g_HostTimes.m_flFPSVariability );
+	const double *dt = g_HostTimes.deltas;
+	ToClientDemoPlayer( demoplayer )->MarkFrame( g_HostTimes.m_flFPSVariability,
+		dt[FRAME_SEGMENT_RENDER], dt[FRAME_SEGMENT_CLIENT], dt[FRAME_SEGMENT_CLDLL], dt[FRAME_SEGMENT_SOUND] );
 #endif
+	g_HostTimes.ResetDeltas();
 }
 
 //-----------------------------------------------------------------------------
