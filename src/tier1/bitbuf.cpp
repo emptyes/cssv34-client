@@ -880,6 +880,16 @@ void bf_read::ReadBits(void *pOutData, int nBits)
 	VPROF( "bf_read::ReadBits" );
 #endif
 
+	// Copy complete aligned byte ranges without a checked read per word.
+	// Keep the normal partial-read and overflow behavior for short inputs.
+	if ( IsPC() && nBits >= 32 && m_iCurBit >= 0 && !( ( m_iCurBit | nBits ) & 7 ) &&
+		nBits <= GetNumBitsLeft() )
+	{
+		memmove( pOutData, m_pData + ( m_iCurBit >> 3 ), nBits >> 3 );
+		m_iCurBit += nBits;
+		return;
+	}
+
 	unsigned char *pOut = (unsigned char*)pOutData;
 	int nBitsLeft = nBits;
 

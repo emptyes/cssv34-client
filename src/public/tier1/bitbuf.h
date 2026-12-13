@@ -731,11 +731,8 @@ inline bool bf_read::CheckForOverflow(int nBits)
 
 inline int bf_read::ReadOneBitNoCheck()
 {
-#if VALVE_LITTLE_ENDIAN
-	unsigned int value = ((uint32 * RESTRICT)m_pData)[m_iCurBit >> 5] >> (m_iCurBit & 31);
-#else
+	// A single byte is sufficient even for the final bit of a short buffer.
 	unsigned char value = m_pData[m_iCurBit >> 3] >> (m_iCurBit & 7);
-#endif
 	++m_iCurBit;
 	return value & 1;
 }
@@ -762,9 +759,28 @@ BITBUF_INLINE unsigned int bf_read::ReadUBitVar()
 	if ( IsOverflowed() )
 		return 0;
 
-	int bits = 0; // how many bits are used to encode delta offset
+	// Adjacent properties need only the stop bit. Keep this path short.
+	if ( ReadOneBit() || IsOverflowed() )
+		return 0;
 
-	// how many bits do we use
+	int bits = 1;
+	// Decode the next three common prefix lengths with a single lookahead.
+	// Short tails use the checked loop, including its overflow behavior.
+	if ( GetNumBitsLeft() >= 16 )
+	{
+		const unsigned char *p = m_pData + ( m_iCurBit >> 3 );
+		const unsigned window = ( p[0] | ( p[1] << 8 ) ) >> ( m_iCurBit & 7 );
+		if ( window & 7 )
+		{
+			const unsigned width = ( window & 1 ) ? 1 : ( window & 2 ) ? 2 : 3;
+			const unsigned mask = ( 1u << width ) - 1;
+			m_iCurBit += 2 * width;
+			return mask + ( ( window >> width ) & mask );
+		}
+		bits += 3;
+		m_iCurBit += 3;
+	}
+
 	while (ReadOneBit() == 0)
 	{
 		if ( IsOverflowed() )
