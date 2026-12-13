@@ -142,6 +142,9 @@ public:
 	TimeDemoGlyphs m_GlyphDetails = {};
 	ClientPeak_t m_PostPeak = {};
 	ClientPeak_t m_StartPeak = {};
+	ClientPeak_t m_ChangedPeak = {};
+	ClientPeak_t m_PhysicsPeak = {};
+	ClientPeak_t m_ReleasePeak = {};
 	TimeDemoMaterial *m_pMaterialTimer = nullptr;
 	TimeDemoMaterial m_MaterialFrame = {};
 	struct PresentStats_t

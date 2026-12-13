@@ -6,6 +6,7 @@
 //===========================================================================//
 
 #include "cbase.h"
+#include "timedemo_render.h"
 #include "mathlib/vmatrix.h"
 #include "ragdoll_shared.h"
 #include "bone_setup.h"
@@ -145,6 +146,9 @@ void CRagdoll::Init(
 
 CRagdoll::~CRagdoll( void )
 {
+	TimeDemoNetwork *stats = g_pTimeDemoRender && g_pTimeDemoRender->active &&
+		g_pTimeDemoRender->current == TD_DECODE ? &g_pTimeDemoRender->times.network : nullptr;
+	const double begin = stats ? Plat_FloatTime() : 0;
 	for ( int i = 0; i < m_ragdoll.listCount; i++ )
 	{
 		IPhysicsObject *pObject = m_ragdoll.list[i].pObject;
@@ -158,7 +162,16 @@ CRagdoll::~CRagdoll( void )
 		}
 	}
 
+	const double ready = stats ? Plat_FloatTime() : 0;
+	if ( stats )
+	{
+		++stats->ragdolls;
+		stats->parts += m_ragdoll.listCount;
+		stats->disable += ready - begin;
+	}
 	RagdollDestroy( m_ragdoll );
+	if ( stats )
+		stats->dismantle += Plat_FloatTime() - ready;
 }
 
 

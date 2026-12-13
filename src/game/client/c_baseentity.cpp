@@ -3289,13 +3289,20 @@ void C_BaseEntity::OnPreDataChanged( DataUpdateType_t type )
 void C_BaseEntity::OnDataChanged( DataUpdateType_t type )
 {
 	// See if it needs to allocate prediction stuff
-	CheckInitPredictable( "OnDataChanged" );
+	{
+		CTimeDemoChangedScope timing( &TimeDemoChanged::predict );
+		CheckInitPredictable( "OnDataChanged" );
+	}
 
 	// Set up shadows; do it here so that objects can change shadowcasting state
-	CreateShadow();
+	{
+		CTimeDemoChangedScope timing( &TimeDemoChanged::shadow );
+		CreateShadow();
+	}
 
 	if ( type == DATA_UPDATE_CREATED )
 	{
+		CTimeDemoChangedScope timing( &TimeDemoChanged::visibility );
 		UpdateVisibility();
 	}
 }

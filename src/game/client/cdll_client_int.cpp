@@ -179,6 +179,7 @@ extern IClientMode *GetClientModeNormal();
 
 // IF YOU ADD AN INTERFACE, EXTERN IT IN THE HEADER FILE.
 TimeDemoRender *g_pTimeDemoRender = nullptr;
+TimeDemoChanged *g_pTimeDemoChanged = nullptr;
 IVEngineClient	*engine = NULL;
 IVModelRender *modelrender = NULL;
 IVEfx *effects = NULL;
@@ -2215,7 +2216,7 @@ void ClearDataChangedEvent( int iStoredEvent )
 }
 
 
-void ProcessOnDataChangedEvents()
+void ProcessOnDataChangedEvents( TimeDemoStart *details )
 {
 	VPROF_("ProcessOnDataChangedEvents", 1, VPROF_BUDGETGROUP_CLIENT_SIM, false, BUDGETFLAG_CLIENT);
 	FOR_EACH_LL( g_DataChangedEvents, i )
@@ -2227,7 +2228,36 @@ void ProcessOnDataChangedEvents()
 
 		// Send the event.
 		IClientNetworkable *pNetworkable = pEvent->m_pEntity;
-		pNetworkable->OnDataChanged( pEvent->m_UpdateType );
+		if ( !details )
+		{
+			pNetworkable->OnDataChanged( pEvent->m_UpdateType );
+			continue;
+		}
+
+		// The callback can grow the queue or release the entity. Save its
+		// identity first and use only the static class descriptor afterwards.
+		const DataUpdateType_t update = pEvent->m_UpdateType;
+		const int index = pNetworkable->entindex();
+		ClientClass *cls = pNetworkable->GetClientClass();
+		TimeDemoChanged sample = {};
+		g_pTimeDemoChanged = &sample;
+		const double begin = Plat_FloatTime();
+		pNetworkable->OnDataChanged( update );
+		const double elapsed = Plat_FloatTime() - begin;
+		g_pTimeDemoChanged = nullptr;
+
+		++details->calls;
+		details->created += update == DATA_UPDATE_CREATED;
+		details->callbacks += elapsed;
+		if ( elapsed > details->longest )
+		{
+			details->longest = elapsed;
+			details->index = index;
+			details->update = update;
+			details->peak = sample;
+			Q_strncpy( details->networkClass, cls && cls->m_pNetworkName ? cls->m_pNetworkName : "unknown",
+				sizeof( details->networkClass ) );
+		}
 	}
 
 	g_DataChangedEvents.RemoveAll(); // Reuse nodes on the next frame.
@@ -2374,7 +2404,7 @@ void OnRenderStart()
 	partition->SuppressLists( PARTITION_ALL_CLIENT_EDICTS, false );
 
 	// Process OnDataChanged events.
-	ProcessOnDataChangedEvents();
+	ProcessOnDataChangedEvents( details );
 	mark( &TimeDemoStart::changed );
 
 	// Reset the overlay alpha. Entities can change the state of this in their think functions.

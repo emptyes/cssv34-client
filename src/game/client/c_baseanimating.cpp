@@ -4741,6 +4741,7 @@ void C_BaseAnimating::OnDataChanged( DataUpdateType_t updateType )
 
 	if ( (updateType == DATA_UPDATE_CREATED) || modelchanged )
 	{
+		CTimeDemoChangedScope timing( &TimeDemoChanged::animation );
 		ResetLatched();
 		// if you have this pose parameter, activate HL1-style lipsync/wave envelope tracking
 		if ( LookupPoseParameter( LIPSYNC_POSEPARAM_NAME ) != -1 )

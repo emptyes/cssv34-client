@@ -4,7 +4,7 @@
 #include "tier0/platform.h"
 
 // Optional engine/client interface. Bump the version if the layout changes.
-#define TIMEDEMO_RENDER_VERSION "TimeDemoRender007"
+#define TIMEDEMO_RENDER_VERSION "TimeDemoRender008"
 
 enum TimeDemoPass
 {
@@ -64,8 +64,17 @@ struct TimeDemoGlyphs
 	char uploadFace[64];
 };
 
+struct TimeDemoChanged
+{
+	double predict, shadow, visibility, animation, soundscape, ragdoll;
+};
+
 struct TimeDemoStart
 {
+	int calls, created, index, update, activeObjects;
+	double callbacks, longest, step, sync, collisions, impacts;
+	char networkClass[64];
+	TimeDemoChanged peak;
 	double lock, interpolate, view, animations, changed, simulate, physics, bones, effects, particles, visible;
 };
 
@@ -76,6 +85,8 @@ struct TimeDemoNetwork
 	double unpack, dispatch, soundQueue, preUpdate, tables, merge;
 
 	int listeners, creates, deletes, enters, leaves;
+	int ragdolls, parts;
+	double disable, dismantle;
 	double spawn, round, props, audio, create, destroy, store;
 	struct ListenerPeak
 	{
@@ -101,6 +112,10 @@ struct TimeDemoNetwork
 		preUpdate += n.preUpdate;
 		tables += n.tables;
 		merge += n.merge;
+		ragdolls += n.ragdolls;
+		parts += n.parts;
+		disable += n.disable;
+		dismantle += n.dismantle;
 		listeners += n.listeners;
 		creates += n.creates;
 		deletes += n.deletes;
@@ -205,6 +220,24 @@ private:
 
 #ifdef CLIENT_DLL
 extern TimeDemoRender *g_pTimeDemoRender;
+
+// Non-null only during the main thread's timed OnDataChanged callback.
+extern TimeDemoChanged *g_pTimeDemoChanged;
+class CTimeDemoChangedScope
+{
+public:
+	explicit CTimeDemoChangedScope( double TimeDemoChanged::*field )
+		: m_Total( g_pTimeDemoChanged ? &( g_pTimeDemoChanged->*field ) : nullptr ),
+		  m_Begin( m_Total ? Plat_FloatTime() : 0 ) {}
+	~CTimeDemoChangedScope()
+	{
+		if ( m_Total )
+			*m_Total += Plat_FloatTime() - m_Begin;
+	}
+private:
+	double *m_Total;
+	double m_Begin;
+};
 #else
 extern TimeDemoRender g_TimeDemoRender;
 #endif

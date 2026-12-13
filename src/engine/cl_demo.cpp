@@ -1816,6 +1816,9 @@ bool CDemoPlayer::StartPlayback( const char *filename, bool bAsTimeDemo )
 	m_GlyphDetails = {};
 	m_PostPeak = {};
 	m_StartPeak = {};
+	m_ChangedPeak = {};
+	m_PhysicsPeak = {};
+	m_ReleasePeak = {};
 	m_nSlowFrameCount = 0;
 	m_nTimeDemoPacketTick = -1;
 	m_nTimeDemoCurrentFrame = -1;
@@ -1884,6 +1887,10 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 
 			if ( frame > 0 && haveClient )
 			{
+				const double release = g_TimeDemoRender.clientTimes.network.destroy;
+				if ( release > m_ReleasePeak.seconds )
+					m_ReleasePeak = { frame, packetTick, release, g_TimeDemoRender.clientTimes };
+
 				const double post = g_TimeDemoRender.clientTimes.seconds[TD_POSTDATA];
 				if ( post > m_PostPeak.seconds )
 					m_PostPeak = { frame, packetTick, post, g_TimeDemoRender.clientTimes };
@@ -1892,6 +1899,15 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 			const double start = g_TimeDemoRender.times.seconds[TD_START];
 			if ( frame > 0 && start > m_StartPeak.seconds )
 				m_StartPeak = { frame, packetTick, start, g_TimeDemoRender.times };
+
+			if ( frame > 0 )
+			{
+				const TimeDemoStart &s = g_TimeDemoRender.times.start;
+				if ( s.changed > m_ChangedPeak.seconds )
+					m_ChangedPeak = { frame, packetTick, s.changed, g_TimeDemoRender.times };
+				if ( s.physics > m_PhysicsPeak.seconds )
+					m_PhysicsPeak = { frame, packetTick, s.physics, g_TimeDemoRender.times };
+			}
 
 			const double glyphs = g_TimeDemoRender.times.seconds[TD_GLYPHS];
 			if ( frame > 0 && glyphs > m_GlyphPeak )
@@ -2006,9 +2022,29 @@ static void PrintNetworkTimes( const TimeDemoNetwork &n )
 			n.listener.event, n.listener.name, n.listener.seconds*1000 );
 	ConMsg( "    lifetime (ms): create %d %.3f, release %d %.3f, baseline write %.3f, PVS in %d out %d\n",
 		n.creates, n.create*1000, n.deletes, n.destroy*1000, n.store*1000, n.enters, n.leaves );
+	if ( n.ragdolls )
+		ConMsg( "    ragdolls (ms): %d bodies, %d parts, detach %.3f, destroy %.3f\n",
+			n.ragdolls, n.parts, n.disable*1000, n.dismantle*1000 );
 	if ( n.entity.seconds > 0 )
 		ConMsg( "    lifetime peak: %s %s %.3f ms\n", n.entity.creating ? "create" : "release",
 			n.entity.name, n.entity.seconds*1000 );
+}
+
+static void PrintChangedTimes( const TimeDemoStart &s )
+{
+	if ( !s.calls )
+		return;
+	ConMsg( "    changed (ms): %d calls (%d created) %.3f, peak %s #%d update %d %.3f\n",
+		s.calls, s.created, s.callbacks*1000, s.networkClass, s.index, s.update, s.longest*1000 );
+	const TimeDemoChanged &p = s.peak;
+	ConMsg( "    peak callback (ms): predict %.3f, shadow %.3f, visibility %.3f, animation %.3f, soundscape %.3f, ragdoll %.3f\n",
+		p.predict*1000, p.shadow*1000, p.visibility*1000, p.animation*1000, p.soundscape*1000, p.ragdoll*1000 );
+}
+
+static void PrintPhysicsTimes( const TimeDemoStart &s )
+{
+	ConMsg( "    physics (ms): step %.3f, sync %d objects %.3f, collisions %.3f, impacts %.3f\n",
+		s.step*1000, s.activeObjects, s.sync*1000, s.collisions*1000, s.impacts*1000 );
 }
 
 static void PrintStartTimes( const TimeDemoStart &s )
@@ -2016,6 +2052,8 @@ static void PrintStartTimes( const TimeDemoStart &s )
 	ConMsg( "    start (ms): lock %.3f, interpolate %.3f, view %.3f, animations %.3f, changed %.3f, simulate %.3f, physics %.3f, bones %.3f, effects %.3f, particles %.3f, visible %.3f\n",
 		s.lock*1000, s.interpolate*1000, s.view*1000, s.animations*1000, s.changed*1000, s.simulate*1000,
 		s.physics*1000, s.bones*1000, s.effects*1000, s.particles*1000, s.visible*1000 );
+	PrintChangedTimes( s );
+	PrintPhysicsTimes( s );
 }
 
 static void PrintPostDetails( const TimeDemoPost &p )
@@ -2088,6 +2126,24 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 			ConMsg( "Render start peak frame %d dem_tick %d: %.3f ms\n",
 				m_StartPeak.frame, m_StartPeak.packetTick, m_StartPeak.seconds*1000 );
 			PrintStartTimes( m_StartPeak.passes.start );
+		}
+		if ( m_ChangedPeak.frame && m_ChangedPeak.frame != m_StartPeak.frame )
+		{
+			ConMsg( "Data change peak frame %d dem_tick %d: %.3f ms\n",
+				m_ChangedPeak.frame, m_ChangedPeak.packetTick, m_ChangedPeak.seconds*1000 );
+			PrintChangedTimes( m_ChangedPeak.passes.start );
+		}
+		if ( m_PhysicsPeak.frame && m_PhysicsPeak.frame != m_StartPeak.frame )
+		{
+			ConMsg( "Physics peak frame %d dem_tick %d: %.3f ms\n",
+				m_PhysicsPeak.frame, m_PhysicsPeak.packetTick, m_PhysicsPeak.seconds*1000 );
+			PrintPhysicsTimes( m_PhysicsPeak.passes.start );
+		}
+		if ( m_ReleasePeak.frame && m_ReleasePeak.frame != m_ClientPeak.frame )
+		{
+			ConMsg( "Release peak frame %d dem_tick %d: %.3f ms\n",
+				m_ReleasePeak.frame, m_ReleasePeak.packetTick, m_ReleasePeak.seconds*1000 );
+			PrintNetworkTimes( m_ReleasePeak.passes.network );
 		}
 		if ( m_GlyphPeak > 0 )
 		{

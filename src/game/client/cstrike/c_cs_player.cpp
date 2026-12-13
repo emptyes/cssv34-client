@@ -5,6 +5,7 @@
 //=============================================================================//
 
 #include "cbase.h"
+#include "timedemo_render.h"
 #include "c_cs_player.h"
 #include "c_user_message_register.h"
 #include "view.h"
@@ -579,6 +580,7 @@ void C_CSRagdoll::OnDataChanged( DataUpdateType_t type )
 			return;
 		}
 
+		CTimeDemoChangedScope timing( &TimeDemoChanged::ragdoll );
 		if ( g_RagdollLVManager.IsLowViolence() )
 		{
 			CreateLowViolenceRagdoll();
@@ -1350,6 +1352,7 @@ void C_CSPlayer::OnDataChanged( DataUpdateType_t type )
 		}
 	}
 
+	CTimeDemoChangedScope timing( &TimeDemoChanged::visibility );
 	UpdateVisibility();
 }
 

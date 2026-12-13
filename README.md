@@ -96,6 +96,14 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   The render-start peak is also reported independently. Its intervals include
   adjacent setup work, e.g. `view` includes bone cache invalidation and camera
   setup, and `visible` includes attachment updates and leaf system insertion.
+  The report tracks peak change processing, physics and entity release even
+  outside the slowest frames. When a peak coincides with its parent, see the
+  parent details. `changed` names the slowest OnDataChanged callback. The next
+  line samples selected work inside that one call, including animation reset,
+  local soundscape changes and CS ragdoll creation. `physics` separates the
+  simulation step, active object synchronization, buffered collision events
+  and impact sounds. `ragdolls` counts parts and times disabling collisions
+  and tearing down the physics objects during packet decoding.
   The post peak includes MDLCache acquisition and callbacks. Model validation
   and animation are subsets of callback time. Observer changes count local
   mode transitions. Glyph details show the slowest raster and first code point

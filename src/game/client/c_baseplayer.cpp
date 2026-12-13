@@ -964,6 +964,7 @@ void C_BasePlayer::OnDataChanged( DataUpdateType_t updateType )
 			}
 		}
 
+		CTimeDemoChangedScope timing( &TimeDemoChanged::soundscape );
 		Soundscape_Update( m_Local.m_audio );
 	}
 }

@@ -6,6 +6,7 @@
 //=============================================================================//
 
 #include "cbase.h"
+#include "timedemo_render.h"
 #include "vcollide_parse.h"
 #include "filesystem.h"
 #include "engine/IStaticPropMgr.h"
@@ -435,6 +436,9 @@ void CPhysicsSystem::PhysicsSimulate()
 {
 	VPROF_BUDGET( "CPhysicsSystem::PhysicsSimulate", VPROF_BUDGETGROUP_PHYSICS );
 	float frametime = gpGlobals->frametime;
+	TimeDemoStart *stats = g_pTimeDemoRender && g_pTimeDemoRender->active &&
+		g_pTimeDemoRender->current == TD_START ? &g_pTimeDemoRender->times.start : nullptr;
+	double last = stats ? Plat_FloatTime() : 0;
 
 	if ( physenv )
 	{
@@ -446,6 +450,12 @@ void CPhysicsSystem::PhysicsSimulate()
 #endif
 		physenv->Simulate( frametime * cl_phys_timescale.GetFloat() );
 
+		if ( stats )
+		{
+			const double now = Plat_FloatTime();
+			stats->step += now - last;
+			last = now;
+		}
 		int activeCount = physenv->GetActiveObjectCount();
 		IPhysicsObject **pActiveList = NULL;
 		if ( activeCount )
@@ -467,10 +477,25 @@ void CPhysicsSystem::PhysicsSimulate()
 			}
 		}
 		
+		if ( stats )
+		{
+			const double now = Plat_FloatTime();
+			stats->activeObjects += activeCount;
+			stats->sync += now - last;
+			last = now;
+		}
 		g_Collisions.BufferTouchEvents( false );
 		g_Collisions.FrameUpdate();
+		if ( stats )
+		{
+			const double now = Plat_FloatTime();
+			stats->collisions += now - last;
+			last = now;
+		}
 	}
 	physicssound::PlayImpactSounds( m_impactSounds );
+	if ( stats )
+		stats->impacts += Plat_FloatTime() - last;
 }
 
 
