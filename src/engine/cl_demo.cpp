@@ -1925,13 +1925,15 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 					// The outstanding job can overlap the host frame that joins it.
 					if ( m_PresentStats.over4ms < ARRAYSIZE( m_PresentStats.stalls ) )
 						m_PresentStats.stalls[m_PresentStats.over4ms] = {
-							frame, job.packetTick, job.stages.api, m_MaterialFrame.wait, seconds };
+							frame, job.packetTick, job.stages.api, m_MaterialFrame.wait, seconds,
+							m_MaterialFrame.PresentOverlap(), job.dispatch, job.execute, job.stages.calls };
 					++m_PresentStats.over4ms;
 				}
 				if ( job.stages.api > m_PresentStats.peak || m_PresentStats.jobs == 1 )
 				{
 					m_PresentStats.peak = job.stages.api;
 					m_PresentStats.peakTick = job.packetTick;
+					m_PresentStats.peakDevice = job.stages;
 				}
 			}
 			if ( frame > 0 && ( m_nSlowFrameCount < ARRAYSIZE( m_SlowFrames ) ||
@@ -2115,13 +2117,20 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 	if ( m_nSlowFrameCount )
 	{
 		if ( m_PresentStats.jobs )
+		{
 			ConMsg( "Device Present: %d queued jobs, %d over 4 ms, peak %.3f ms at dem_tick %d\n",
 				m_PresentStats.jobs, m_PresentStats.over4ms, m_PresentStats.peak * 1000, m_PresentStats.peakTick );
+			const TimeDemoPresent &device = m_PresentStats.peakDevice;
+			ConMsg( "    peak device: windowed %d, 9Ex %d, buffers %u, swap effect %u, interval 0x%08x\n",
+				device.windowed, device.ex, device.buffers, device.swapEffect, device.interval );
+		}
 		for ( int i = 0; i < m_PresentStats.over4ms && i < ARRAYSIZE( m_PresentStats.stalls ); ++i )
 		{
 			const PresentStats_t::Stall &s = m_PresentStats.stalls[i];
 			ConMsg( "    Present stall: job dem_tick %d API %.3f ms, host frame %d wait %.3f ms, wall %.3f ms\n",
 				s.packetTick, s.api*1000, s.frame, s.wait*1000, s.wall*1000 );
+			ConMsg( "    queue (ms): dispatch %.3f, execute %.3f, calls %d, longest API overlap with host wait %.3f\n",
+				s.dispatch*1000, s.execute*1000, s.calls, s.overlap*1000 );
 		}
 		if ( m_ClientPeak.frame )
 		{

@@ -3751,8 +3751,12 @@ void CMaterialSystem::EndFrame( void )
 			mark( timer.prepare );
 			if ( m_pActiveAsyncJob && !m_pActiveAsyncJob->IsFinished() )
 			{
+				if ( timed )
+					timer.waitStart = Plat_FloatTime();
 				m_pActiveAsyncJob->WaitForFinish(TT_INFINITE, pThreadPool);
 				mark( timer.wait );
+				if ( timed )
+					timer.waitEnd = last;
 
 				// Sync with GPU if we had a job for it, even if it finished early on CPU!
 				if ( !IsPC() && g_config.ForceHWSync() )

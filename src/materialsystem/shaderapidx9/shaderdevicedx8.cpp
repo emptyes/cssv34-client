@@ -3599,9 +3599,24 @@ void CShaderDeviceDx8::Present()
 			mark( &TimeDemoPresent::prepare );
 			hr = Dx9Device()->Present( 0, 0, 0, 0 );
 		}
+		const double apiStart = last;
 		mark( &TimeDemoPresent::api );
 		if ( timer )
+		{
+			if ( !timer->calls || last - apiStart > timer->apiEnd - timer->apiStart )
+			{
+				timer->apiStart = apiStart;
+				timer->apiEnd = last;
+				timer->buffers = m_PresentParameters.BackBufferCount;
+				timer->interval = m_PresentParameters.PresentationInterval;
+				timer->swapEffect = (unsigned)m_PresentParameters.SwapEffect;
+				timer->windowed = m_PresentParameters.Windowed != 0;
+#ifdef SHADERDEVICE_FLIPEX_SUPPORT
+				timer->ex = g_ShaderDeviceUsingD3D9Ex;
+#endif
+			}
 			++timer->calls;
+		}
 	}
 	else
 	{

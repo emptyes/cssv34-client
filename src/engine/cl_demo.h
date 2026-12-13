@@ -152,8 +152,10 @@ public:
 		struct Stall
 		{
 			int frame, packetTick;
-			double api, wait, wall;
+			double api, wait, wall, overlap, dispatch, execute;
+			int calls;
 		} stalls[12];
+		TimeDemoPresent peakDevice;
 		int jobs, over4ms, peakTick;
 		double peak;
 	} m_PresentStats = {};
