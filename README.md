@@ -86,6 +86,10 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   client before comparing cold runs. The `entity stages` line breaks down the
   existing entities total into prediction, baseline synchronization, decoding,
   PostDataUpdate, visibility changes, frame stage notifications and other work.
+  For the client peak and slow frames, `packet` shows game event decoding,
+  listener dispatch and sound queue processing within `read`. The `decode`
+  line shows entity updates, property count, PreDataUpdate, receive table
+  decoding and baseline merging. These timings overlap their parent totals.
   The post peak includes MDLCache acquisition and callbacks. Model validation
   and animation are subsets of callback time. Observer changes count local
   mode transitions. Glyph details show the slowest raster and first code point
@@ -143,6 +147,12 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
 - Right click launcher_main, go to properties and click on the debugging section. Set "Command" to point to your compiled `hl2_launcher.exe` (in the your output folder).
 - Set "Command Line Arguments" to `-game cstrike -insecure -sw -dev -allowdebug` (feel free to add more such as `+sv_cheats 1`).
 - Press "Local Windows Debugger" at the top of Visual Studio to then launch the game and debug it.
+
+## Network bitstream tests
+
+On Linux x86-64, run `sh src/devtools/test_bitbuf.sh` from the repository root.
+It checks delta values, bit alignment, short buffers, overflow and block reads
+against a bit-at-a-time reference. It needs g++ and no game data.
 
 ## Asset validation tests
 

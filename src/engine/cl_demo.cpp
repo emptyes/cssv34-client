@@ -1989,6 +1989,14 @@ static void PrintEntityTimes( const double *c )
 		c[TD_PVS]*1000, c[TD_NET_NOTIFY]*1000, c[TD_ENTITIES]*1000 );
 }
 
+static void PrintNetworkTimes( const TimeDemoNetwork &n )
+{
+	ConMsg( "    packet (ms): %d events (unpack %.3f, dispatch %.3f), %d sounds %.3f\n",
+		n.events, n.unpack*1000, n.dispatch*1000, n.sounds, n.soundQueue*1000 );
+	ConMsg( "    decode (ms): %d updates, %d properties, pre %.3f, tables %.3f, merge %.3f\n",
+		n.updates, n.properties, n.preUpdate*1000, n.tables*1000, n.merge*1000 );
+}
+
 static void PrintPostDetails( const TimeDemoPost &p )
 {
 	if ( !p.calls )
@@ -2046,6 +2054,7 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 				c[TD_READ]*1000, EntityTotal( c )*1000, c[TD_MESSAGES]*1000, c[TD_PACKET_END]*1000,
 				c[TD_PANELS]*1000, c[TD_SPECTATOR]*1000, c[TD_GLYPHS]*1000, c[TD_OTHER]*1000 );
 			PrintEntityTimes( c );
+			PrintNetworkTimes( m_ClientPeak.passes.network );
 		}
 		if ( m_PostPeak.frame )
 		{
@@ -2072,6 +2081,7 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 				c[TD_READ]*1000, EntityTotal( c )*1000, c[TD_MESSAGES]*1000, c[TD_PACKET_END]*1000,
 				c[TD_PANELS]*1000, c[TD_SPECTATOR]*1000, c[TD_OTHER]*1000 );
 			PrintEntityTimes( c );
+			PrintNetworkTimes( f.clientPasses.network );
 			PrintPostDetails( f.clientPasses.post );
 			PrintGlyphDetails( f.passes.glyphs );
 			const double *t = f.passes.seconds;

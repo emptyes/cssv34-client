@@ -21,7 +21,7 @@
 #include "ents_shared.h"
 #include "cl_ents_parse.h"
 
-#include "timedemo_render.h"
+#include "timedemo_network.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -238,18 +238,10 @@ inline static void CL_AddPostDataUpdateCall( CEntityReadInfo &u, int iEnt, DataU
 
 
 
-//-----------------------------------------------------------------------------
-// Purpose: Get the receive table for the specified entity
-// Input  : *pEnt - 
-// Output : RecvTable*
-//-----------------------------------------------------------------------------
-static inline RecvTable* GetEntRecvTable( int entnum )
+static void CL_DecodeEntityTable( RecvTable *table, void *base, bf_read *input, int index, bool updateDTI = true )
 {
-	IClientNetworkable *pNet = entitylist->GetClientNetworkable( entnum );
-	if ( pNet )
-		return pNet->GetClientClass()->m_pRecvTable;
-	else
-		return NULL;
+	CTimeDemoNetworkScope sample( TD_DECODE, &TimeDemoNetwork::tables );
+	RecvTable_Decode( table, base, input, index, updateDTI );
 }
 
 //-----------------------------------------------------------------------------
@@ -347,7 +339,10 @@ void CL_CopyNewEntity(
 	int start_bit = u.m_pBuf->GetNumBitsRead();
 
 	DataUpdateType_t updateType = bNew ? DATA_UPDATE_CREATED : DATA_UPDATE_DATATABLE_CHANGED;
-	ent->PreDataUpdate( updateType );
+	{
+		CTimeDemoNetworkScope sample( TD_DECODE, &TimeDemoNetwork::preUpdate );
+		ent->PreDataUpdate( updateType );
+	}
 
 	// Get either the static or instance baseline.
 	const void *pFromData;
@@ -374,7 +369,7 @@ void CL_CopyNewEntity(
 	// Delta from baseline and merge to new baseline
 	bf_read fromBuf( "CL_CopyNewEntity->fromBuf", pFromData, Bits2Bytes(nFromBits), nFromBits );
 
-	RecvTable *pRecvTable = GetEntRecvTable( u.m_nNewEntity );
+	RecvTable *pRecvTable = ent->GetClientClass()->m_pRecvTable;
 
 	if( !pRecvTable )
 		Host_Error( "CL_ParseDelta: invalid recv table for ent %d.\n", u.m_nNewEntity );
@@ -385,23 +380,26 @@ void CL_CopyNewEntity(
 		ALIGN4 char packedData[MAX_PACKEDENTITY_DATA] ALIGN4_POST;
 		bf_write writeBuf( "CL_CopyNewEntity->newBuf", packedData, sizeof(packedData) );
 
-		RecvTable_MergeDeltas( pRecvTable, &fromBuf, u.m_pBuf, &writeBuf, -1, NULL, true );
+		{
+			CTimeDemoNetworkScope sample( TD_DECODE, &TimeDemoNetwork::merge );
+			RecvTable_MergeDeltas( pRecvTable, &fromBuf, u.m_pBuf, &writeBuf, -1, NULL, true );
+		}
 
 		// set the other baseline
 		cl.SetEntityBaseline( (u.m_nBaseline==0)?1:0, pClass, u.m_nNewEntity, packedData, writeBuf.GetNumBytesWritten() );
 
 		fromBuf.StartReading( packedData, writeBuf.GetNumBytesWritten() );
 
-		RecvTable_Decode( pRecvTable, ent->GetDataTableBasePtr(), &fromBuf, u.m_nNewEntity, false );
+		CL_DecodeEntityTable( pRecvTable, ent->GetDataTableBasePtr(), &fromBuf, u.m_nNewEntity, false );
 
 	}
 	else
 	{
 		// write data from baseline into entity
-		RecvTable_Decode( pRecvTable, ent->GetDataTableBasePtr(), &fromBuf, u.m_nNewEntity, false );
+		CL_DecodeEntityTable( pRecvTable, ent->GetDataTableBasePtr(), &fromBuf, u.m_nNewEntity, false );
 
 		// Now parse in the contents of the network stream.
-		RecvTable_Decode( pRecvTable, ent->GetDataTableBasePtr(), u.m_pBuf, u.m_nNewEntity, true );
+		CL_DecodeEntityTable( pRecvTable, ent->GetDataTableBasePtr(), u.m_pBuf, u.m_nNewEntity, true );
 	}
 
 	CL_AddPostDataUpdateCall( u, u.m_nNewEntity, updateType );
@@ -470,9 +468,12 @@ void CL_CopyExistingEntity( CEntityReadInfo &u )
 	Assert( u.m_pFrom->transmit_entity.Get(u.m_nNewEntity) );
 
 	// Read raw data from the network stream
-	pEnt->PreDataUpdate( DATA_UPDATE_DATATABLE_CHANGED );
+	{
+		CTimeDemoNetworkScope sample( TD_DECODE, &TimeDemoNetwork::preUpdate );
+		pEnt->PreDataUpdate( DATA_UPDATE_DATATABLE_CHANGED );
+	}
 
-	RecvTable *pRecvTable = GetEntRecvTable( u.m_nNewEntity );
+	RecvTable *pRecvTable = pEnt->GetClientClass()->m_pRecvTable;
 
 	if( !pRecvTable )
 	{
@@ -480,7 +481,7 @@ void CL_CopyExistingEntity( CEntityReadInfo &u )
 		return;
 	}
 
-	RecvTable_Decode( pRecvTable, pEnt->GetDataTableBasePtr(), u.m_pBuf, u.m_nNewEntity );
+	CL_DecodeEntityTable( pRecvTable, pEnt->GetDataTableBasePtr(), u.m_pBuf, u.m_nNewEntity );
 
 	CL_AddPostDataUpdateCall( u, u.m_nNewEntity, DATA_UPDATE_DATATABLE_CHANGED );
 
@@ -690,6 +691,11 @@ bool CL_ProcessPacketEntities ( SVC_PacketEntities *entmsg )
 	{
 		CTimeDemoPass timing( &g_TimeDemoRender, TD_DECODE );
 		cl.ReadPacketEntities( u );
+		if ( g_TimeDemoRender.active )
+		{
+			g_TimeDemoRender.times.network.updates += u.m_nPostDataUpdateCalls;
+			g_TimeDemoRender.times.network.properties += g_nPropsDecoded;
+		}
 	}
 
 	{

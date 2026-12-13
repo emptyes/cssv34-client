@@ -53,7 +53,7 @@
 #include "matchmaking.h"
 #endif
 
-#include "timedemo_render.h"
+#include "timedemo_network.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -607,6 +607,10 @@ bool CClientState::ProcessSounds( SVC_Sounds *msg )
 		return false;
 	}
 
+	CTimeDemoNetworkScope soundTimer( TD_READ, &TimeDemoNetwork::soundQueue );
+	if ( g_TimeDemoRender.active && g_TimeDemoRender.current == TD_READ )
+		g_TimeDemoRender.times.network.sounds += msg->m_nNumSounds;
+
 	enum { LOCAL_SOUND_COUNT = 8 };
 	alignas(SoundInfo_t) byte soundStorage[LOCAL_SOUND_COUNT * sizeof(SoundInfo_t)];
 	CUtlVector< SoundInfo_t > sounds;
@@ -742,7 +746,11 @@ bool CClientState::ProcessGameEvent(SVC_GameEvent *msg)
 
 	int startbit = msg->m_DataIn.GetNumBitsRead();
 
-	IGameEvent *event = g_GameEventManager.UnserializeEvent( &msg->m_DataIn );
+	IGameEvent *event;
+	{
+		CTimeDemoNetworkScope unpack( TD_READ, &TimeDemoNetwork::unpack );
+		event = g_GameEventManager.UnserializeEvent( &msg->m_DataIn );
+	}
 
 	int length = msg->m_DataIn.GetNumBitsRead() - startbit;
 
@@ -758,6 +766,9 @@ bool CClientState::ProcessGameEvent(SVC_GameEvent *msg)
 		return true;
 	}
 
+	if ( g_TimeDemoRender.active && g_TimeDemoRender.current == TD_READ )
+		++g_TimeDemoRender.times.network.events;
+	CTimeDemoNetworkScope dispatch( TD_READ, &TimeDemoNetwork::dispatch );
 	g_GameEventManager.FireEventClientSide( event );
 
 	return true;

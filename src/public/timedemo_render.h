@@ -4,7 +4,7 @@
 #include "tier0/platform.h"
 
 // Optional engine/client interface. Bump the version if the layout changes.
-#define TIMEDEMO_RENDER_VERSION "TimeDemoRender005"
+#define TIMEDEMO_RENDER_VERSION "TimeDemoRender006"
 
 enum TimeDemoPass
 {
@@ -64,10 +64,32 @@ struct TimeDemoGlyphs
 	char uploadFace[64];
 };
 
+// Nested work already charged to TD_READ or TD_DECODE.
+struct TimeDemoNetwork
+{
+	int events, sounds, updates, properties;
+	double unpack, dispatch, soundQueue, preUpdate, tables, merge;
+
+	void Merge( const TimeDemoNetwork &n )
+	{
+		events += n.events;
+		sounds += n.sounds;
+		updates += n.updates;
+		properties += n.properties;
+		unpack += n.unpack;
+		dispatch += n.dispatch;
+		soundQueue += n.soundQueue;
+		preUpdate += n.preUpdate;
+		tables += n.tables;
+		merge += n.merge;
+	}
+};
+
 struct TimeDemoTimes
 {
 	double seconds[TD_COUNT];
 	TimeDemoPost post;
+	TimeDemoNetwork network;
 	TimeDemoGlyphs glyphs;
 };
 
@@ -92,6 +114,7 @@ struct TimeDemoRender
 			clientTimes = {};
 		clientFrame = frame;
 		clientTimes.post.Merge( times.post );
+		clientTimes.network.Merge( times.network );
 		// Glyph details are reported for rendering only.
 		for ( int i = 0; i < TD_COUNT; ++i )
 			clientTimes.seconds[i] += times.seconds[i];
