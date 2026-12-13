@@ -1997,6 +1997,8 @@ static void PrintPostDetails( const TimeDemoPost &p )
 	ConMsg( "    post (ms): %d calls, MDLCache lock %.3f, callbacks %.3f (model %.3f, animation %.3f), observer changes %d, last mode %d\n",
 		p.calls, p.lock*1000, p.callbacks*1000, p.model*1000, p.animation*1000, p.observerChanges,
 		p.observerChanges ? p.observerMode : -1 );
+	ConMsg( "    model stages (ms): lookup %.3f, lazy loads %d (%.3f), OnNewModel %.3f, visibility %.3f\n",
+		p.lookup*1000, p.misses, p.lazyLoad*1000, p.newModel*1000, p.visibility*1000 );
 	ConMsg( "    longest callback: %s #%d update %d, %.3f ms\n", p.networkClass, p.index, p.update, p.longest*1000 );
 }
 

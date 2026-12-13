@@ -4,7 +4,7 @@
 #include "tier0/platform.h"
 
 // Optional engine/client interface. Bump the version if the layout changes.
-#define TIMEDEMO_RENDER_VERSION "TimeDemoRender004"
+#define TIMEDEMO_RENDER_VERSION "TimeDemoRender005"
 
 enum TimeDemoPass
 {
@@ -20,6 +20,8 @@ struct TimeDemoPost
 {
 	int calls, index, update, observerChanges, observerMode;
 	double lock, callbacks, model, animation, longest;
+	double lookup, newModel, visibility, lazyLoad;
+	int misses;
 	char networkClass[64];
 
 	void Merge( const TimeDemoPost &p )
@@ -29,6 +31,11 @@ struct TimeDemoPost
 		callbacks += p.callbacks;
 		model += p.model;
 		animation += p.animation;
+		lookup += p.lookup;
+		newModel += p.newModel;
+		visibility += p.visibility;
+		lazyLoad += p.lazyLoad;
+		misses += p.misses;
 		if ( p.observerChanges )
 		{
 			observerChanges += p.observerChanges;

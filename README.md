@@ -91,6 +91,15 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   mode transitions. Glyph details show the slowest raster and first code point
   of the slowest upload batch. Material lock time is included in upload time.
   A lock measurement covers the entire acquisition call, including any wait.
+  The model stages show lookup, lazy loading, OnNewModel and visibility during
+  post updates. Lazy loading can overlap other stages. On a repeat map load,
+  `cl_preload_slow_models 1` (default) requests up to 16 previously slow model
+  names from the current precache table. The history is in memory only, tracks
+  one map and records successful in-game loads taking at least 0.5 ms. Use
+  `cl_preload_slow_models 0` to disable learning and reuse. The command-line
+  options `-nopreload` and `-nopreloadmodels` still override model preloading.
+  The HUD uses the chat panel scheme for warmup. DrawPrintText batches atlas
+  misses within a single font face, looking ahead at most 64 characters.
   Use matching engine, client, materialsystem and vguimatsurface binaries.
 
   With a matching material system, the `end` line shows the actual rendering mode

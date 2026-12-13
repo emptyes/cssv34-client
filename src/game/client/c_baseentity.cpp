@@ -1757,7 +1757,11 @@ void C_BaseEntity::SetNetworkAngles( const QAngle& ang )
 void C_BaseEntity::SetModelIndex( int index )
 {
 	m_nModelIndex = index;
+	const bool profile = g_pTimeDemoRender && g_pTimeDemoRender->active && g_pTimeDemoRender->current == TD_POSTDATA;
+	const double start = profile ? Plat_FloatTime() : 0;
 	const model_t *pModel = modelinfo->GetModel( m_nModelIndex );
+	if ( profile )
+		g_pTimeDemoRender->times.post.lookup += Plat_FloatTime() - start;
 	SetModelPointer( pModel );
 }
 
@@ -1767,9 +1771,16 @@ void C_BaseEntity::SetModelPointer( const model_t *pModel )
 	{
 		DestroyModelInstance();
 		model = pModel;
+		const bool profile = g_pTimeDemoRender && g_pTimeDemoRender->active && g_pTimeDemoRender->current == TD_POSTDATA;
+		const double start = profile ? Plat_FloatTime() : 0;
 		OnNewModel();
-
+		const double afterModel = profile ? Plat_FloatTime() : 0;
 		UpdateVisibility();
+		if ( profile )
+		{
+			g_pTimeDemoRender->times.post.newModel += afterModel - start;
+			g_pTimeDemoRender->times.post.visibility += Plat_FloatTime() - afterModel;
+		}
 	}
 }
 
