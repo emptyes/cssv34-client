@@ -461,6 +461,7 @@ private:
 	void FreeSortBuffers( void );
 
 	// Sorts sprites in back-to-front order
+	static void SortSprites( SortInfo_t *pSprites, int nCount );
 	static bool SortLessFunc( const SortInfo_t &left, const SortInfo_t &right );
 	int SortSpritesBackToFront( int nLeaf, const Vector &viewOrigin, const Vector &viewForward, SortInfo_t *pSortInfo );
 
@@ -2094,6 +2095,41 @@ inline bool CDetailObjectSystem::SortLessFunc( const CDetailObjectSystem::SortIn
 }
 
 
+void CDetailObjectSystem::SortSprites( SortInfo_t *pSprites, int nCount )
+{
+	if ( nCount <= 1 )
+		return;
+
+	VPROF( "CDetailObjectSystem::SortSpritesBackToFront -- Sort" );
+
+	// Dense leaves on cs_compound and cs_militia have over 300 sprites.
+	// Keep the input intact until we know the distances are unique: changing
+	// the order of equally distant translucent sprites can change blending.
+	enum { MAX_SCRATCH_SPRITES = 384 };
+	if ( nCount >= 32 && nCount <= MAX_SCRATCH_SPRITES )
+	{
+		SortInfo_t sorted[MAX_SCRATCH_SPRITES];
+		memcpy( sorted, pSprites, nCount * sizeof( SortInfo_t ) );
+		std::sort( sorted, sorted + nCount, []( const SortInfo_t &a, const SortInfo_t &b )
+		{
+			return SortLessFunc( a, b );
+		} );
+
+		int i = 1;
+		while ( i < nCount && TREATASINT( sorted[i-1].m_flDistance ) != TREATASINT( sorted[i].m_flDistance ) )
+			++i;
+		if ( i == nCount )
+		{
+			memcpy( pSprites, sorted, nCount * sizeof( SortInfo_t ) );
+			return;
+		}
+	}
+
+	std::make_heap( pSprites, pSprites + nCount, SortLessFunc );
+	std::sort_heap( pSprites, pSprites + nCount, SortLessFunc );
+}
+
+
 int CDetailObjectSystem::SortSpritesBackToFront( int nLeaf, const Vector &viewOrigin, const Vector &viewForward, SortInfo_t *pSortInfo )
 {
 	VPROF_BUDGET( "CDetailObjectSystem::SortSpritesBackToFront", VPROF_BUDGETGROUP_DETAILPROP_RENDERING );
@@ -2161,12 +2197,7 @@ int CDetailObjectSystem::SortSpritesBackToFront( int nLeaf, const Vector &viewOr
 		++nCount;
 	}
 
-	if ( nCount )
-	{
-		VPROF( "CDetailObjectSystem::SortSpritesBackToFront -- Sort" );
-		std::make_heap( pSortInfo, pSortInfo + nCount, SortLessFunc ); 
-		std::sort_heap( pSortInfo, pSortInfo + nCount, SortLessFunc ); 
-	}
+	SortSprites( pSortInfo, nCount );
 
 	return nCount;
 }
@@ -2278,12 +2309,7 @@ int CDetailObjectSystem::BuildOutSortedSprites( CFastDetailLeafSpriteList *pData
 		nCount -= ( 0 - pData->m_nNumSprites ) & 3;
 
 	// part 2 - sort
-	if ( nCount )
-	{
-		VPROF( "CDetailObjectSystem::SortSpritesBackToFront -- Sort" );
-		std::make_heap( m_pFastSortInfo, m_pFastSortInfo + nCount, SortLessFunc ); 
-		std::sort_heap( m_pFastSortInfo, m_pFastSortInfo + nCount, SortLessFunc ); 
-	}
+	SortSprites( m_pFastSortInfo, nCount );
 	return nCount;
 }
 
