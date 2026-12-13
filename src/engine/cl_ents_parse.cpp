@@ -21,6 +21,8 @@
 #include "ents_shared.h"
 #include "cl_ents_parse.h"
 
+#include "timedemo_render.h"
+
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -632,7 +634,10 @@ bool CL_ProcessPacketEntities ( SVC_PacketEntities *entmsg )
 	}
 
 	// signal client DLL that we have started updating entities
-	ClientDLL_FrameStageNotify( FRAME_NET_UPDATE_START );
+	{
+		CTimeDemoPass timing( &g_TimeDemoRender, TD_NET_NOTIFY );
+		ClientDLL_FrameStageNotify( FRAME_NET_UPDATE_START );
+	}
 
 	g_nPropsDecoded = 0;
 
@@ -642,7 +647,10 @@ bool CL_ProcessPacketEntities ( SVC_PacketEntities *entmsg )
 	{
 		// server requested to use this snapshot as baseline update
 		int nUpdateBaseline = (entmsg->m_nBaseline == 0) ? 1 : 0;
-		cl.CopyEntityBaseline( entmsg->m_nBaseline, nUpdateBaseline );
+		{
+			CTimeDemoPass timing( &g_TimeDemoRender, TD_BASELINE );
+			cl.CopyEntityBaseline( entmsg->m_nBaseline, nUpdateBaseline );
+		}
 
 		// send new baseline acknowledgement(as reliable)
 		cl.m_NetChannel->SendNetMsg( CLC_BaselineAck( cl.GetServerTickCount(), entmsg->m_nBaseline ), true );
@@ -659,17 +667,32 @@ bool CL_ProcessPacketEntities ( SVC_PacketEntities *entmsg )
 	u.m_bUpdateBaselines = entmsg->m_bUpdateBaseline;
 	
 	// update the entities
-	cl.ReadPacketEntities( u );
+	{
+		CTimeDemoPass timing( &g_TimeDemoRender, TD_DECODE );
+		cl.ReadPacketEntities( u );
+	}
 
-	ClientDLL_FrameStageNotify( FRAME_NET_UPDATE_POSTDATAUPDATE_START );
+	{
+		CTimeDemoPass timing( &g_TimeDemoRender, TD_NET_NOTIFY );
+		ClientDLL_FrameStageNotify( FRAME_NET_UPDATE_POSTDATAUPDATE_START );
+	}
 
 	// call PostDataUpdate() for each entity
-	CL_CallPostDataUpdates( u );
+	{
+		CTimeDemoPass timing( &g_TimeDemoRender, TD_POSTDATA );
+		CL_CallPostDataUpdates( u );
+	}
 
-	ClientDLL_FrameStageNotify( FRAME_NET_UPDATE_POSTDATAUPDATE_END );
+	{
+		CTimeDemoPass timing( &g_TimeDemoRender, TD_NET_NOTIFY );
+		ClientDLL_FrameStageNotify( FRAME_NET_UPDATE_POSTDATAUPDATE_END );
+	}
 
 	// call NotifyShouldTransmit() for entities that entered or left the PVS
-	CL_MarkEntitiesOutOfPVS( &newFrame->transmit_entity );
+	{
+		CTimeDemoPass timing( &g_TimeDemoRender, TD_PVS );
+		CL_MarkEntitiesOutOfPVS( &newFrame->transmit_entity );
+	}
 
 	// adjust net channel stats
 
@@ -687,7 +710,10 @@ bool CL_ProcessPacketEntities ( SVC_PacketEntities *entmsg )
 	}
 
 	// all update activities are finished
-	ClientDLL_FrameStageNotify( FRAME_NET_UPDATE_END );
+	{
+		CTimeDemoPass timing( &g_TimeDemoRender, TD_NET_NOTIFY );
+		ClientDLL_FrameStageNotify( FRAME_NET_UPDATE_END );
+	}
 
 	return true;
 }

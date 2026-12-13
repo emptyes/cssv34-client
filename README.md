@@ -82,6 +82,10 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   is reported even if it falls outside the five slowest frames. `glyph misses`
   measures font atlas allocation, rasterization and upload for missing non-bitmap
   characters. These costs are shown separately from the surrounding UI work.
+  The CS HUD preloads common glyphs during level initialization. Restart the
+  client before comparing cold runs. The `entity stages` line breaks down the
+  existing entities total into prediction, baseline synchronization, decoding,
+  PostDataUpdate, visibility changes, frame stage notifications and other work.
   Use matching engine, client and vguimatsurface binaries for these timings.
 
   With a matching material system, the `end` line shows the actual rendering mode

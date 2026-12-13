@@ -1965,6 +1965,20 @@ static bool ComputeTimeDemoFrameStats( const CUtlVector< float > &frameTimes, Ti
 	return true;
 }
 
+// Entity stages are exclusive. Keep the inclusive total in the existing report.
+static double EntityTotal( const double *c )
+{
+	return c[TD_ENTITIES] + c[TD_PREDICTION] + c[TD_BASELINE] + c[TD_DECODE] +
+		c[TD_POSTDATA] + c[TD_PVS] + c[TD_NET_NOTIFY];
+}
+
+static void PrintEntityTimes( const double *c )
+{
+	ConMsg( "    entity stages (ms): prediction %.3f, baseline %.3f, decode %.3f, post %.3f, pvs %.3f, notify %.3f, other %.3f\n",
+		c[TD_PREDICTION]*1000, c[TD_BASELINE]*1000, c[TD_DECODE]*1000, c[TD_POSTDATA]*1000,
+		c[TD_PVS]*1000, c[TD_NET_NOTIFY]*1000, c[TD_ENTITIES]*1000 );
+}
+
 void CDemoPlayer::WriteTimeDemoResults( void )
 {
 	int		frames;
@@ -1995,8 +2009,9 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 			const double *c = m_ClientPeak.passes.seconds;
 			ConMsg( "Client peak frame %d dem_tick %d: %.3f ms (read %.3f, entities %.3f, messages %.3f, packet_end %.3f, panels %.3f, spectator %.3f, glyphs %.3f, other %.3f)\n",
 				m_ClientPeak.frame, m_ClientPeak.packetTick, m_ClientPeak.seconds*1000,
-				c[TD_READ]*1000, c[TD_ENTITIES]*1000, c[TD_MESSAGES]*1000, c[TD_PACKET_END]*1000,
+				c[TD_READ]*1000, EntityTotal( c )*1000, c[TD_MESSAGES]*1000, c[TD_PACKET_END]*1000,
 				c[TD_PANELS]*1000, c[TD_SPECTATOR]*1000, c[TD_GLYPHS]*1000, c[TD_OTHER]*1000 );
+			PrintEntityTimes( c );
 		}
 		if ( m_GlyphPeak > 0 )
 			ConMsg( "Render glyph misses peak %.3f ms at dem_tick %d\n", m_GlyphPeak*1000, m_GlyphPeakTick );
@@ -2011,8 +2026,9 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 				f.clientDLL * 1000.0, f.sound * 1000.0 );
 			const double *c = f.clientPasses.seconds;
 			ConMsg( "    client stages: read %.3f, entities %.3f, messages %.3f, packet_end %.3f, panels %.3f, spectator %.3f, other %.3f\n",
-				c[TD_READ]*1000, c[TD_ENTITIES]*1000, c[TD_MESSAGES]*1000, c[TD_PACKET_END]*1000,
+				c[TD_READ]*1000, EntityTotal( c )*1000, c[TD_MESSAGES]*1000, c[TD_PACKET_END]*1000,
 				c[TD_PANELS]*1000, c[TD_SPECTATOR]*1000, c[TD_OTHER]*1000 );
+			PrintEntityTimes( c );
 			const double *t = f.passes.seconds;
 			if ( g_TimeDemoRender.hasSurface )
 				ConMsg( "    glyph misses (ms): client %.3f, render %.3f\n", c[TD_GLYPHS]*1000, t[TD_GLYPHS]*1000 );

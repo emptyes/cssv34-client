@@ -836,6 +836,7 @@ bool CClientState::ProcessPacketEntities( SVC_PacketEntities *msg )
 
 		// Preprocessing primarily does client prediction. So if we're processing deltas--do it
 		// otherwise, we're about to be told exactly what the state of everything is--so skip it.
+		CTimeDemoPass prediction( &g_TimeDemoRender, TD_PREDICTION );
 		CL_PreprocessEntities(); // setup client prediction
 	}
 	
