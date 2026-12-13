@@ -14,6 +14,7 @@
 #include "datacache/imdlcache.h"
 #include "view.h"
 #include "tier0/vprof.h"
+#include "tier1/utllinkedlist.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -39,8 +40,8 @@ static int PropBreakablePrecacheAll( int modelIndex )
 	return list.Count();
 }
 
-static CUtlVector<C_PhysPropClientside*> s_PhysPropList;
-static CUtlVector<C_FuncPhysicsRespawnZone*> s_RespawnZoneList;
+static CUtlLinkedList<C_PhysPropClientside*, int> s_PhysPropList;
+static CUtlLinkedList<C_FuncPhysicsRespawnZone*, int> s_RespawnZoneList;
 
 C_PhysPropClientside *C_PhysPropClientside::CreateNew( bool bForce )
 {
@@ -179,16 +180,17 @@ void C_PhysPropClientside::HitSurface( C_BaseEntity *pOther )
 // string after level init. Always recreate the actual objects in map order.
 static CUtlVector<char> s_PropDefinitions;
 
+// Preserve creation order without shifting every surviving pointer on each release.
 static void ReleaseClientProps()
 {
 	while (s_PhysPropList.Count() > 0 )
 	{
-		C_PhysPropClientside *p = s_PhysPropList[0];
+		C_PhysPropClientside *p = s_PhysPropList[s_PhysPropList.Head()];
 		p->Release();
 	}
 	while (s_RespawnZoneList.Count() > 0)
 	{
-		C_FuncPhysicsRespawnZone *p = s_RespawnZoneList[0];
+		C_FuncPhysicsRespawnZone *p = s_RespawnZoneList[s_RespawnZoneList.Head()];
 		p->Release();
 	}
 }
@@ -900,7 +902,7 @@ bool C_FuncPhysicsRespawnZone::Initialize( void )
 //-----------------------------------------------------------------------------
 void C_PhysPropClientside::InitializePropRespawnZones(void)
 {
-	for ( int i = 0; i < s_RespawnZoneList.Count(); i++ )
+	FOR_EACH_LL( s_RespawnZoneList, i )
 	{
 		C_FuncPhysicsRespawnZone *pZone = s_RespawnZoneList[i];
 		pZone->InitializePropsWithin();
@@ -913,7 +915,7 @@ void C_PhysPropClientside::InitializePropRespawnZones(void)
 void C_FuncPhysicsRespawnZone::InitializePropsWithin( void )
 {
 	// Find the props inside this zone
-	for ( int i = 0; i < s_PhysPropList.Count(); i++ )
+	FOR_EACH_LL( s_PhysPropList, i )
 	{
 		C_PhysPropClientside *pProp = s_PhysPropList[i];
 		if ( CollisionProp()->IsPointInBounds( pProp->WorldSpaceCenter() ) )

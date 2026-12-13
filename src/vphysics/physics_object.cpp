@@ -296,15 +296,25 @@ void CPhysicsObject::EnableCollisions( bool enable )
 	{
 		if ( IsCollisionEnabled() )
 		{
-			// Delete all contact points with this physics object because it's collision is becoming disabled
-			IPhysicsFrictionSnapshot *pSnapshot = CreateFrictionSnapshot();
-			while ( pSnapshot->IsValid() )
+			// Snapshot before unlinking. Waking a neighbour can change the
+			// contact chain. Keep the original order, including repeated pairs.
+			IVP_Synapse_Friction *contact = m_pObject->get_first_friction_synapse();
+			if ( contact )
 			{
-				pSnapshot->MarkContactForDelete();
-				pSnapshot->NextFrictionData();
+				CUtlVectorFixedGrowable<IVP_Real_Object *, 8> neighbours;
+				for ( ; contact; contact = contact->get_next() )
+				{
+					IVP_Real_Object *other = GetOppositeSynapseObject( contact );
+					Assert( other != m_pObject );
+					if ( other != m_pObject )
+						neighbours.AddToTail( other );
+				}
+				for ( int i = 0; i < neighbours.Count(); ++i )
+				{
+					neighbours[i]->ensure_in_simulation();
+					DeleteAllFrictionPairs( m_pObject, neighbours[i] );
+				}
 			}
-			pSnapshot->DeleteAllMarkedContacts( true );
-			DestroyFrictionSnapshot( pSnapshot );
 		}
 
 		m_pObject->enable_collision_detection( IVP_FALSE );

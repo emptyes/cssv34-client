@@ -34,9 +34,6 @@ void IVP_Simulation_Unit::sim_unit_calc_redundants() {
 
 	for (int k = my_core->controllers_of_core.len()-1; k>=0;k--){
 	    IVP_Controller *my_controller = my_core->controllers_of_core.element_at(k);
-	    if( this->controller_is_known_to_sim_unit( my_controller ) == IVP_FALSE ) {
-	        this->add_controller_unit_sim( my_controller );
-	    }
 	    this->add_controlled_core_for_controller( my_controller, my_core );
         }
     }
@@ -55,14 +52,13 @@ IVP_BOOL IVP_Simulation_Unit::controller_is_known_to_sim_unit( IVP_Controller *m
 
 // controller exists; add a core for this controller
 void IVP_Simulation_Unit::add_controlled_core_for_controller( IVP_Controller *cntrl, IVP_Core *my_core ) {
-    int i;
-    for( i=controller_cores.len()-1; i>=0 ; i-- ) {
-        if( controller_cores.element_at(i)->l_controller == cntrl ) {
-	    break;
-	}
+    // Fusion rebuilds these lists. Reuse the lookup for an existing
+    // controller, or use the slot appended by add_controller_unit_sim.
+    int i = get_pos_of_controller(cntrl);
+    if (i < 0) {
+        add_controller_unit_sim(cntrl);
+        i = controller_cores.len() - 1;
     }
-    IVP_ASSERT(i>=0);
-    //IVP_ASSERT( controller_cores.element_at(i)->l_controller == cntrl );
     controller_cores.element_at(i)->cores_controlled_by.add( my_core );
 }
 
@@ -482,11 +478,6 @@ void IVP_Core::add_core_controller( IVP_Controller *add_cntrl ) {
 
 // e.g. a core enters a water pool
 void IVP_Simulation_Unit::add_controller_of_core( IVP_Core *my_core, IVP_Controller *cntrl ) {
-    if( controller_is_known_to_sim_unit( cntrl ) ) {
-        ;
-    } else {
-        add_controller_unit_sim( cntrl );
-    }
     add_controlled_core_for_controller( cntrl, my_core );
     this->sim_unit_sort_controllers();
 }
