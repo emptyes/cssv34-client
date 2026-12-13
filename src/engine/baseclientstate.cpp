@@ -952,6 +952,11 @@ bool CBaseClientState::ProcessConnectionlessPacket( netpacket_t *packet )
 
 								if (strstr(string, "Banned by server") != 0)
 								{
+									// A filtered peer can reply to several packets already in flight.
+									if ( m_nSignonState == SIGNONSTATE_NONE )
+										break;
+									ConMsg( "[CL] Server refusal (A2A_PRINT), signon %d, channel %s, source port %u\n",
+										m_nSignonState, m_NetChannel ? "open" : "none", (unsigned)packet->from.GetPort() );
 									COM_ExplainDisconnection(true, "Banned by server");
 									Disconnect("Banned by server", true);
 									break;
