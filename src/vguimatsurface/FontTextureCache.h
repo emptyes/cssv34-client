@@ -87,6 +87,8 @@ private:
 	static bool CacheEntryLessFunc(const CacheEntry_t &lhs, const CacheEntry_t &rhs);
 
 	CUtlRBTree<CacheEntry_t, HCacheEntry>	m_CharCache;
+	// Indices survive tree growth. Verify both keys before using a hit.
+	HCacheEntry m_RecentGlyphs[512];
 
 	// cache
 	typedef CUtlVector<Page_t>	FontPageList_t;

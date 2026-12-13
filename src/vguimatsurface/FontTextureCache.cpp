@@ -80,6 +80,8 @@ void CFontTextureCache::Clear()
 {
 	// remove all existing data
 	m_CharCache.RemoveAll();
+	for ( HCacheEntry &entry : m_RecentGlyphs )
+		entry = m_CharCache.InvalidIndex();
 	m_PageList.RemoveAll();
 
 	// reinitialize
@@ -188,6 +190,24 @@ bool CFontTextureCache::GetTextureForChars( vgui::HFont font, vgui::FontDrawType
 	}
 	else
 	{
+		font_t *winFont = FontManager().GetFontForChar( font, wch[0] );
+		if ( !winFont )
+			return false;
+
+		// Single-character draws dominate HUD text. A hit avoids the tree
+		// walk and the temporary buffers used to rasterize missing glyphs.
+		const unsigned slot = ( font * 131u + (unsigned)wch[0] ) % ARRAYSIZE( m_RecentGlyphs );
+		if ( numChars == 1 && m_RecentGlyphs[slot] != m_CharCache.InvalidIndex() )
+		{
+			CacheEntry_t &entry = m_CharCache[m_RecentGlyphs[slot]];
+			if ( entry.font == font && entry.wch == wch[0] )
+			{
+				textureID[0] = m_PageList[entry.page].textureID[typePage];
+				texCoords[0] = entry.texCoords;
+				return true;
+			}
+		}
+
 		struct newPageEntry_t
 		{
 			int	page;	// The font page a new character will go in
@@ -202,10 +222,6 @@ bool CFontTextureCache::GetTextureForChars( vgui::HFont font, vgui::FontDrawType
 		newChar_t		*newChars	= (newChar_t *)_alloca( numChars*sizeof( newChar_t ) );
 		newPageEntry_t	*newEntries	= (newPageEntry_t *)_alloca( numChars*sizeof( newPageEntry_t ) );
 
-		font_t *winFont = FontManager().GetFontForChar( font, wch[0] );
-		if ( !winFont )
-			return false;
-		
 		for ( int i = 0; i < numChars; i++ )
 		{
 			CacheEntry_t cacheItem;
@@ -256,11 +272,13 @@ bool CFontTextureCache::GetTextureForChars( vgui::HFont font, vgui::FontDrawType
 				cacheItem.texCoords[2] = (float)( (double)(drawX + fontWide) / (double)twide );
 				cacheItem.texCoords[3] = (float)( (double)(drawY + fontTall) / (double)ttall );
 
-				m_CharCache.Insert(cacheItem);
-				cacheHandle = m_CharCache.Find( cacheItem );
+				cacheHandle = m_CharCache.Insert( cacheItem );
 				Assert( m_CharCache.IsValidIndex( cacheHandle ) );
 			}
 			
+			if ( numChars == 1 )
+				m_RecentGlyphs[slot] = cacheHandle;
+
 			int page = m_CharCache[cacheHandle].page;
 			textureID[i] = m_PageList[page].textureID[typePage];
 			texCoords[i] = m_CharCache[cacheHandle].texCoords;
