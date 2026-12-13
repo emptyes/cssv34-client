@@ -1922,11 +1922,13 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 				++m_PresentStats.jobs;
 				if ( job.stages.api > 0.004 )
 				{
+					const TimeDemoGlyphs &g = g_TimeDemoRender.times.glyphs;
 					// The outstanding job can overlap the host frame that joins it.
 					if ( m_PresentStats.over4ms < ARRAYSIZE( m_PresentStats.stalls ) )
 						m_PresentStats.stalls[m_PresentStats.over4ms] = {
 							frame, job.packetTick, job.stages.api, m_MaterialFrame.wait, seconds,
-							m_MaterialFrame.PresentOverlap(), job.dispatch, job.execute, job.stages.calls };
+							m_MaterialFrame.PresentOverlap(), job.dispatch, job.execute,
+							g.lockEnd - g.lockStart, m_MaterialFrame.PresentOverlap( g.lockStart, g.lockEnd ), job.stages.calls };
 					++m_PresentStats.over4ms;
 				}
 				if ( job.stages.api > m_PresentStats.peak || m_PresentStats.jobs == 1 )
@@ -2101,6 +2103,8 @@ static void PrintPhysicsTimes( const CTimeDemoReport &report, const TimeDemoStar
 		p.calls, p.objects, p.pending, p.lock*1000, p.cleanup*1000, p.sleep*1000, p.prepare*1000, p.simulation*1000, p.friction*1000, p.finish*1000 );
 	report( "    IVP (ms): steps %d, cores %d, hulls %d, setup %.3f, solve %.3f, integrate %.3f, hull %.3f, distances %.3f, events %.3f\n",
 		p.steps, p.cores, p.hulls, p.setup*1000, p.solve*1000, p.integrate*1000, p.hull*1000, p.distances*1000, p.events*1000 );
+	report( "    IVP setup (ms): queued %d, revive %.3f, universe/values %.3f, listeners %d, callbacks %.3f, wheels %.3f\n",
+		p.queued, p.revive*1000, p.activeValues*1000, p.listeners, p.callbacks*1000, p.wheels*1000 );
 }
 
 static void PrintStartTimes( const CTimeDemoReport &report, const TimeDemoStart &s )
@@ -2158,6 +2162,8 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 	report( "    interfaces: %s client %d surface %d, %s connected %d, learned model requests %d\n",
 		TIMEDEMO_RENDER_VERSION, g_TimeDemoRender.hasClient, g_TimeDemoRender.hasSurface,
 		TIMEDEMO_MATERIAL_VERSION, m_pMaterialTimer != nullptr, cl.GetLearnedPreloadCount() );
+	report( "    HUD precache: DefaultSmall #%u, CSweaponsSmall #%u\n",
+		g_TimeDemoRender.nameFont, g_TimeDemoRender.iconFont );
 	float flVariability = (m_flTotalFPSVariability / (float)frames);
 	report ("%i frames %5.3f seconds %5.2f fps (%5.2f ms/f) %5.3f fps variability\n", frames, time, frames/time, 1000*time/frames, flVariability );
 
@@ -2185,6 +2191,9 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 				s.packetTick, s.api*1000, s.frame, s.wait*1000, s.wall*1000 );
 			report( "    queue (ms): dispatch %.3f, execute %.3f, calls %d, longest API overlap with host wait %.3f\n",
 				s.dispatch*1000, s.execute*1000, s.calls, s.overlap*1000 );
+			if ( s.glyphLock > 0 )
+				report( "    longest glyph lock (ms): %.3f, overlap with longest Present %.3f\n",
+					s.glyphLock*1000, s.glyphOverlap*1000 );
 		}
 		if ( m_ClientPeak.frame )
 		{

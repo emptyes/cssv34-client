@@ -5,7 +5,7 @@
 #include "timedemo_physics.h"
 
 // Optional engine/client interface. Bump the version if the layout changes.
-#define TIMEDEMO_RENDER_VERSION "TimeDemoRender010"
+#define TIMEDEMO_RENDER_VERSION "TimeDemoRender011"
 
 enum TimeDemoPass
 {
@@ -75,6 +75,7 @@ struct TimeDemoGlyphs
 	int count, uploads, height, downloads;
 	unsigned font, code;
 	double raster, upload, lock, longest;
+	double lockStart, lockEnd;
 	char face[64];
 	double longestUpload;
 	unsigned uploadCode, uploadFont;
@@ -176,6 +177,7 @@ struct TimeDemoRender
 	bool active;
 	bool hasClient;
 	bool hasSurface;
+	unsigned nameFont, iconFont; // HUD handles at level init, independent of frame samples.
 	TimeDemoTimes clientTimes;
 	int clientFrame;
 	// Shared only while the main thread dispatches a timed OnDataChanged.

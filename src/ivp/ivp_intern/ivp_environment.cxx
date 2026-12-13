@@ -940,10 +940,14 @@ void IVP_Environment::simulate_psi(IVP_Time /*psi_time*/){
 #endif
     
     state = IVP_ES_PSI;	
+    const double setupStart = last;
+    if ( timer.target )
+        timer.target->queued += core_revive_list.len();
     if ( core_revive_list.len() ){
     	revive_cores_PSI();
     }
 
+    mark( &TimeDemoPhysics::revive );
     IVP_Universe_Manager *um = this->get_universe_manager();
     if (um){
 	    IVP_Cluster_Manager *cm = get_cluster_manager();
@@ -951,15 +955,21 @@ void IVP_Environment::simulate_psi(IVP_Time /*psi_time*/){
     }
 
     l_active_value_manager->refresh_psi_active_values(this);	// lots of side effects, bombs ....
+    mark( &TimeDemoPhysics::activeValues );
+    if ( timer.target )
+        timer.target->listeners += psi_listeners.len();
     fire_event_PSI();		// inform psi listeners //???
 
+    mark( &TimeDemoPhysics::callbacks );
 	get_mindist_manager()->recalc_all_exact_wheel_mindist();    
 
 #ifdef IVP_ENABLE_PERFORMANCE_COUNTER
     get_performancecounter()->pcount(IVP_PE_PSI_CONTROLLERS);
 #endif
     IVP_Vector_of_Cores_128 touched_cores;
-    mark( &TimeDemoPhysics::setup );
+    mark( &TimeDemoPhysics::wheels );
+    if ( timer.target )
+        timer.target->setup += last - setupStart;
     get_sim_units_manager()->simulate_sim_units_psi(this, &touched_cores);
     mark( &TimeDemoPhysics::solve );
 

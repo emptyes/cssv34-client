@@ -5,10 +5,10 @@
 #define TIMEDEMO_MATERIAL_VERSION "TimeDemoMaterial003"
 
 // Scoped to a synchronous glyph upload on the calling thread.
-#define TIMEDEMO_TEXTURE_VERSION "TimeDemoTexture001"
+#define TIMEDEMO_TEXTURE_VERSION "TimeDemoTexture002"
 struct TimeDemoTextureSample
 {
-	double lock;
+	double lock, lockStart, lockEnd;
 	int calls;
 };
 struct TimeDemoTextureHook
@@ -49,11 +49,13 @@ struct TimeDemoMaterial
 	TimeDemoQueueJob previous;
 	double waitStart, waitEnd;
 
-	double PresentOverlap() const
+	double PresentOverlap() const { return PresentOverlap( waitStart, waitEnd ); }
+
+	double PresentOverlap( double start, double finish ) const
 	{
 		const TimeDemoPresent &p = previous.stages;
-		const double begin = waitStart > p.apiStart ? waitStart : p.apiStart;
-		const double end = waitEnd < p.apiEnd ? waitEnd : p.apiEnd;
+		const double begin = start > p.apiStart ? start : p.apiStart;
+		const double end = finish < p.apiEnd ? finish : p.apiEnd;
 		return end > begin ? end - begin : 0;
 	}
 };

@@ -127,11 +127,16 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   miss can be part of a lookup. The first 12 queued jobs with Present API
   time over 4 ms include the host frame that collected the job, its wait and
   its wall time. The overlap is the intersection of the longest Present call
-  in that job and the host wait. The device line records the swap effect,
+  in that job and the host wait. Frames with glyph uploads also report the
+  longest glyph texture lock and its intersection with the same Present call.
+  The HUD precache line identifies the proportional font handles at level load.
+  The device line records the swap effect,
   buffer count, presentation interval and windowed mode at peak API time.
   VPhysics reports cleanup, sleep processing, simulation and friction. IVP
   breaks down fixed steps inside simulation, including solver, integration,
-  hull and collision work. These nested times must not be added to the total.
+  hull and collision work. IVP setup includes wakeups, universe and active value
+  updates, PSI callbacks and wheel distances. Queue and listener counts are
+  summed over steps. These nested times must not be added to the total.
   Use matching engine, client, materialsystem and vguimatsurface binaries.
 
   With a matching material system, the `end` line shows the actual rendering mode

@@ -11,6 +11,7 @@
 #include "clientmode_csnormal.h"
 #include "cstrikespectatorgui.h"
 #include "vgui/IScheme.h"
+#include "timedemo_render.h"
 #include "cdll_client_int.h"
 #include "iinput.h"
 #include "vgui/ISurface.h"
@@ -260,6 +261,23 @@ void CCSModeManager::LevelInit( const char *newmap )
 			vgui::HFont font = scheme->GetFont( "ChatFont" );
 			if ( font != vgui::INVALID_FONT )
 				vgui::surface()->PrecacheFontCharacters( font, nullptr );
+
+			// Match the proportional CS overview and HUD icon handles. Keep
+			// the large icon set bounded to the observed first-use glyph.
+			vgui::HFont names = scheme->GetFont( "DefaultSmall", true );
+			if ( names != vgui::INVALID_FONT )
+				vgui::surface()->PrecacheFontCharacters( names,
+					L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+					L"_.-[](){}|!@#$%^&*+=:;,<>/?~" );
+
+			vgui::HFont icons = scheme->GetFont( "CSweaponsSmall", true );
+			if ( icons != vgui::INVALID_FONT )
+				vgui::surface()->PrecacheFontCharacters( icons, L"F" );
+			if ( g_pTimeDemoRender )
+			{
+				g_pTimeDemoRender->nameFont = names;
+				g_pTimeDemoRender->iconFont = icons;
+			}
 		}
 
 		// Console history uses the base VGUI scheme, independently of ChatFont.

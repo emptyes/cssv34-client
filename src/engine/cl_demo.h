@@ -152,7 +152,7 @@ public:
 		struct Stall
 		{
 			int frame, packetTick;
-			double api, wait, wall, overlap, dispatch, execute;
+			double api, wait, wall, overlap, dispatch, execute, glyphLock, glyphOverlap;
 			int calls;
 		} stalls[12];
 		TimeDemoPresent peakDevice;

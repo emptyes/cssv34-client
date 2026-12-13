@@ -436,6 +436,11 @@ bool CFontTextureCache::GetTextureForChars( vgui::HFont font, vgui::FontDrawType
 							}
 							++stats->uploads;
 							stats->lock += sample.lock;
+							if ( sample.lockEnd - sample.lockStart > stats->lockEnd - stats->lockStart )
+							{
+								stats->lockStart = sample.lockStart;
+								stats->lockEnd = sample.lockEnd;
+							}
 							stats->downloads += sample.calls;
 						}
 						if ( hook )

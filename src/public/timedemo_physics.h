@@ -3,11 +3,13 @@
 
 // Optional client/VPhysics interface. All durations in seconds. PSI is
 // nested inside simulation, which can run zero or more fixed steps.
-#define TIMEDEMO_PHYSICS_VERSION "TimeDemoPhysics001"
+#define TIMEDEMO_PHYSICS_VERSION "TimeDemoPhysics002"
 struct TimeDemoPhysics
 {
 	int calls, objects, pending, steps, cores, hulls;
 	double lock, cleanup, sleep, prepare, simulation, friction, finish;
+	int queued, listeners;
+	double revive, activeValues, callbacks, wheels;
 	double setup, solve, integrate, hull, distances, events;
 };
 

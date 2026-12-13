@@ -2349,7 +2349,13 @@ void CTexture::Download( Rect_t *pRect, int nAdditionalCreationFlags /* = 0 */ )
 		MaterialLock_t hLock = MaterialSystem()->Lock();
 		if ( sample )
 		{
-			sample->lock += Plat_FloatTime() - start;
+			const double end = Plat_FloatTime();
+			sample->lock += end - start;
+			if ( end - start > sample->lockEnd - sample->lockStart )
+			{
+				sample->lockStart = start;
+				sample->lockEnd = end;
+			}
 			++sample->calls;
 		}
 		m_nFlags |= nAdditionalCreationFlags; // Path to let stdshaders drive settings like sRGB-ness at creation time
