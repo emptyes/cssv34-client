@@ -4,6 +4,18 @@
 // Optional, main-thread-only engine/materialsystem interface. Times in seconds.
 #define TIMEDEMO_MATERIAL_VERSION "TimeDemoMaterial002"
 
+// Scoped to a synchronous glyph upload on the calling thread.
+#define TIMEDEMO_TEXTURE_VERSION "TimeDemoTexture001"
+struct TimeDemoTextureSample
+{
+	double lock;
+	int calls;
+};
+struct TimeDemoTextureHook
+{
+	TimeDemoTextureSample *(*swapTarget)( TimeDemoTextureSample *target );
+};
+
 // Render thread only. One queue can contain more than one swap.
 struct TimeDemoPresent
 {

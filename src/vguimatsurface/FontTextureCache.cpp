@@ -31,12 +31,14 @@
 #include "tier0/icommandline.h"
 
 #include "timedemo_render.h"
+#include "timedemo_material.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
 extern CMatSystemSurface g_MatSystemSurface;
 extern TimeDemoRender *g_pSurfaceTimer;
+extern TimeDemoTextureHook *g_pTextureHook;
 static int g_FontRenderBoundingBoxes = -1;
 
 #define TEXTURE_PAGE_WIDTH	256
@@ -193,10 +195,6 @@ bool CFontTextureCache::GetTextureForChars( vgui::HFont font, vgui::FontDrawType
 	}
 	else
 	{
-		font_t *winFont = FontManager().GetFontForChar( font, wch[0] );
-		if ( !winFont )
-			return false;
-
 		// Single-character draws dominate HUD text. A hit avoids the tree
 		// walk and the temporary buffers used to rasterize missing glyphs.
 		const unsigned slot = ( font * 131u + (unsigned)wch[0] ) % ARRAYSIZE( m_RecentGlyphs );
@@ -210,6 +208,12 @@ bool CFontTextureCache::GetTextureForChars( vgui::HFont font, vgui::FontDrawType
 				return true;
 			}
 		}
+
+		font_t *winFont = FontManager().GetFontForChar( font, wch[0] );
+		if ( !winFont )
+			return false;
+
+		TimeDemoGlyphs *stats = g_pSurfaceTimer && g_pSurfaceTimer->active ? &g_pSurfaceTimer->times.glyphs : nullptr;
 
 		struct newPageEntry_t
 		{
@@ -235,7 +239,7 @@ bool CFontTextureCache::GetTextureForChars( vgui::HFont font, vgui::FontDrawType
 			{
 				CTimeDemoPass timing( g_pSurfaceTimer, TD_GLYPHS );
 				// All characters must come out of the same font
-				if ( winFont != FontManager().GetFontForChar( font, wch[i] ) )
+				if ( i && winFont != FontManager().GetFontForChar( font, wch[i] ) )
 					return false;
 
 				// get the char details
@@ -341,7 +345,22 @@ bool CFontTextureCache::GetTextureForChars( vgui::HFont font, vgui::FontDrawType
 					// render the character into the buffer
 					Q_memset( pRGBA, 0, nByteCount );
 
+					const double rasterStart = stats ? Plat_FloatTime() : 0;
 					winFont->GetCharRGBA( newChar.wch, newChar.fontWide, newChar.fontTall, pRGBA );
+					if ( stats )
+					{
+						const double raster = Plat_FloatTime() - rasterStart;
+						stats->raster += raster;
+						++stats->count;
+						if ( raster > stats->longest )
+						{
+							stats->longest = raster;
+							stats->code = (unsigned)newChar.wch;
+							stats->font = font;
+							stats->height = newChar.fontTall;
+							Q_strncpy( stats->face, winFont->GetName(), sizeof( stats->face ) );
+						}
+					}
 
 					if ( g_mat_texture_outline_fonts )
 					{
@@ -396,9 +415,31 @@ bool CFontTextureCache::GetTextureForChars( vgui::HFont font, vgui::FontDrawType
 					if ( i == last )
 					{
 						int id = m_PageList[newEntry.page].textureID[typePage];
+						TimeDemoTextureSample sample = {};
+						TimeDemoTextureHook *hook = stats ? g_pTextureHook : nullptr;
+						TimeDemoTextureSample *previous = hook ? hook->swapTarget( &sample ) : nullptr;
+						const double uploadStart = stats ? Plat_FloatTime() : 0;
 						g_MatSystemSurface.DrawSetTexture( id );
 						g_MatSystemSurface.DrawSetSubTextureRGBA( id, newEntries[first].drawX, newEntry.drawY,
 							last > first ? row.Base() : pRGBA, rowWidth, newChar.fontTall );
+						if ( stats )
+						{
+							const double elapsed = Plat_FloatTime() - uploadStart;
+							stats->upload += elapsed;
+							if ( elapsed > stats->longestUpload )
+							{
+								stats->longestUpload = elapsed;
+								stats->uploadCode = (unsigned)newChars[first].wch;
+								stats->uploadFont = font;
+								stats->batch = last - first + 1;
+								Q_strncpy( stats->uploadFace, winFont->GetName(), sizeof( stats->uploadFace ) );
+							}
+							++stats->uploads;
+							stats->lock += sample.lock;
+							stats->downloads += sample.calls;
+						}
+						if ( hook )
+							hook->swapTarget( previous );
 						first = i + 1;
 					}
 				}

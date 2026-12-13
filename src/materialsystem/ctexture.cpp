@@ -56,6 +56,8 @@
 #include "tier0/icommandline.h"
 #include "tier0/vprof.h"
 
+#include "timedemo_material.h"
+
 // NOTE: This must be the last file included!!!
 #include "tier0/memdbgon.h"
 
@@ -2325,6 +2327,16 @@ void CTexture::DownloadTexture( Rect_t *pRect, bool bCopyFromCurrent )
 	m_nActualDimensionLimit = m_nDesiredDimensionLimit;
 }
 
+static thread_local TimeDemoTextureSample *s_pTextureSample = nullptr;
+static TimeDemoTextureSample *SwapTextureSample( TimeDemoTextureSample *target )
+{
+	TimeDemoTextureSample *previous = s_pTextureSample;
+	s_pTextureSample = target;
+	return previous;
+}
+static TimeDemoTextureHook s_TextureHook = { SwapTextureSample };
+EXPOSE_SINGLE_INTERFACE_GLOBALVAR( TimeDemoTextureHook, TimeDemoTextureHook, TIMEDEMO_TEXTURE_VERSION, s_TextureHook );
+
 void CTexture::Download( Rect_t *pRect, int nAdditionalCreationFlags /* = 0 */ )
 {
 	tmZone( TELEMETRY_LEVEL0, TMZF_NONE, "%s", __FUNCTION__ );
@@ -2332,7 +2344,14 @@ void CTexture::Download( Rect_t *pRect, int nAdditionalCreationFlags /* = 0 */ )
 	// Only download the bits if we can...
 	if ( g_pShaderAPI->CanDownloadTextures() )
 	{
+		TimeDemoTextureSample *sample = s_pTextureSample;
+		const double start = sample ? Plat_FloatTime() : 0;
 		MaterialLock_t hLock = MaterialSystem()->Lock();
+		if ( sample )
+		{
+			sample->lock += Plat_FloatTime() - start;
+			++sample->calls;
+		}
 		m_nFlags |= nAdditionalCreationFlags; // Path to let stdshaders drive settings like sRGB-ness at creation time
 		DownloadTexture( pRect );
 		MaterialSystem()->Unlock( hLock );
