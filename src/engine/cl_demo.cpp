@@ -2011,93 +2011,130 @@ static double EntityTotal( const double *c )
 		c[TD_POSTDATA] + c[TD_PVS] + c[TD_NET_NOTIFY];
 }
 
-static void PrintEntityTimes( const double *c )
+#ifndef TIMEDEMO_REVISION
+#define TIMEDEMO_REVISION "local " __DATE__ " " __TIME__
+#endif
+
+// Only opened after timing stops. Mirror the benchmark output directly so
+// console scrollback and unrelated game messages cannot affect the file.
+class CTimeDemoReport
 {
-	ConMsg( "    entity stages (ms): prediction %.3f, baseline %.3f, decode %.3f, post %.3f, pvs %.3f, notify %.3f, other %.3f\n",
+public:
+	CTimeDemoReport() : m_File( g_pFileSystem->Open( "SourceBench.txt", "a" ) )
+	{
+		if ( !m_File )
+			Warning( "Timedemo: cannot append to SourceBench.txt\n" );
+	}
+
+	~CTimeDemoReport()
+	{
+		if ( m_File )
+			g_pFileSystem->Close( m_File );
+	}
+
+	void operator()( const char *format, ... ) const
+	{
+		char line[2048];
+		va_list args;
+		va_start( args, format );
+		V_vsnprintf( line, sizeof( line ), format, args );
+		va_end( args );
+		ConMsg( "%s", line );
+		if ( m_File )
+			g_pFileSystem->FPrintf( m_File, "%s", line );
+	}
+
+private:
+	FileHandle_t m_File;
+};
+
+static void PrintEntityTimes( const CTimeDemoReport &report, const double *c )
+{
+	report( "    entity stages (ms): prediction %.3f, baseline %.3f, decode %.3f, post %.3f, pvs %.3f, notify %.3f, other %.3f\n",
 		c[TD_PREDICTION]*1000, c[TD_BASELINE]*1000, c[TD_DECODE]*1000, c[TD_POSTDATA]*1000,
 		c[TD_PVS]*1000, c[TD_NET_NOTIFY]*1000, c[TD_ENTITIES]*1000 );
 }
 
-static void PrintNetworkTimes( const TimeDemoNetwork &n )
+static void PrintNetworkTimes( const CTimeDemoReport &report, const TimeDemoNetwork &n )
 {
-	ConMsg( "    packet (ms): %d events (unpack %.3f, dispatch %.3f), %d sounds %.3f\n",
+	report( "    packet (ms): %d events (unpack %.3f, dispatch %.3f), %d sounds %.3f\n",
 		n.events, n.unpack*1000, n.dispatch*1000, n.sounds, n.soundQueue*1000 );
-	ConMsg( "    decode (ms): %d updates, %d properties, pre %.3f, tables %.3f, merge %.3f\n",
+	report( "    decode (ms): %d updates, %d properties, pre %.3f, tables %.3f, merge %.3f\n",
 		n.updates, n.properties, n.preUpdate*1000, n.tables*1000, n.merge*1000 );
 	if ( n.listeners )
-		ConMsg( "    events (ms): player_spawn %.3f, round_start %.3f (props %.3f, audio %.3f), %d callbacks, peak %s / %s %.3f\n",
+		report( "    events (ms): player_spawn %.3f, round_start %.3f (props %.3f, audio %.3f), %d callbacks, peak %s / %s %.3f\n",
 			n.spawn*1000, n.round*1000, n.props*1000, n.audio*1000, n.listeners,
 			n.listener.event, n.listener.name, n.listener.seconds*1000 );
-	ConMsg( "    lifetime (ms): create %d %.3f, release %d %.3f, baseline write %.3f, PVS in %d out %d\n",
+	report( "    lifetime (ms): create %d %.3f, release %d %.3f, baseline write %.3f, PVS in %d out %d\n",
 		n.creates, n.create*1000, n.deletes, n.destroy*1000, n.store*1000, n.enters, n.leaves );
 	if ( n.ragdolls )
-		ConMsg( "    ragdolls (ms): %d bodies, %d parts, detach %.3f, destroy %.3f\n",
+		report( "    ragdolls (ms): %d bodies, %d parts, detach %.3f, destroy %.3f\n",
 			n.ragdolls, n.parts, n.disable*1000, n.dismantle*1000 );
 	if ( n.entity.seconds > 0 )
-		ConMsg( "    lifetime peak: %s %s %.3f ms\n", n.entity.creating ? "create" : "release",
+		report( "    lifetime peak: %s %s %.3f ms\n", n.entity.creating ? "create" : "release",
 			n.entity.name, n.entity.seconds*1000 );
 }
 
-static void PrintChangedTimes( const TimeDemoStart &s )
+static void PrintChangedTimes( const CTimeDemoReport &report, const TimeDemoStart &s )
 {
 	if ( !s.calls )
 		return;
-	ConMsg( "    changed (ms): %d calls (%d created) %.3f, peak %s #%d update %d %.3f\n",
+	report( "    changed (ms): %d calls (%d created) %.3f, peak %s #%d update %d %.3f\n",
 		s.calls, s.created, s.callbacks*1000, s.networkClass, s.index, s.update, s.longest*1000 );
 	const TimeDemoChanged &p = s.peak;
-	ConMsg( "    peak callback (ms): predict %.3f, shadow %.3f, visibility %.3f, animation %.3f, soundscape %.3f, ragdoll %.3f\n",
+	report( "    peak callback (ms): predict %.3f, shadow %.3f, visibility %.3f, animation %.3f, soundscape %.3f, ragdoll %.3f\n",
 		p.predict*1000, p.shadow*1000, p.visibility*1000, p.animation*1000, p.soundscape*1000, p.ragdoll*1000 );
 	if ( p.lookup || p.newModel || p.modelMisses || p.soundMisses )
-		ConMsg( "    peak resources (ms): lookup %.3f, OnNewModel %.3f, model misses %d %.3f (peak #%d %.3f), sound misses %d %.3f (peak #%d %.3f)\n",
+		report( "    peak resources (ms): lookup %.3f, OnNewModel %.3f, model misses %d %.3f (peak #%d %.3f), sound misses %d %.3f (peak #%d %.3f)\n",
 			p.lookup*1000, p.newModel*1000, p.modelMisses, p.models*1000, p.slowModel.index, p.slowModel.seconds*1000,
 			p.soundMisses, p.sounds*1000, p.slowSound.index, p.slowSound.seconds*1000 );
 }
 
-static void PrintPhysicsTimes( const TimeDemoStart &s )
+static void PrintPhysicsTimes( const CTimeDemoReport &report, const TimeDemoStart &s )
 {
-	ConMsg( "    physics (ms): step %.3f, sync %d objects %.3f, collisions %.3f, impacts %.3f\n",
+	report( "    physics (ms): step %.3f, sync %d objects %.3f, collisions %.3f, impacts %.3f\n",
 		s.step*1000, s.activeObjects, s.sync*1000, s.collisions*1000, s.impacts*1000 );
 	const TimeDemoPhysics &p = s.internal;
 	if ( !p.calls )
 		return;
-	ConMsg( "    VPhysics (ms): calls %d, objects %d, pending %d, lock %.3f, cleanup %.3f, sleep %.3f, prepare %.3f, simulation %.3f, friction %.3f, finish %.3f\n",
+	report( "    VPhysics (ms): calls %d, objects %d, pending %d, lock %.3f, cleanup %.3f, sleep %.3f, prepare %.3f, simulation %.3f, friction %.3f, finish %.3f\n",
 		p.calls, p.objects, p.pending, p.lock*1000, p.cleanup*1000, p.sleep*1000, p.prepare*1000, p.simulation*1000, p.friction*1000, p.finish*1000 );
-	ConMsg( "    IVP (ms): steps %d, cores %d, hulls %d, setup %.3f, solve %.3f, integrate %.3f, hull %.3f, distances %.3f, events %.3f\n",
+	report( "    IVP (ms): steps %d, cores %d, hulls %d, setup %.3f, solve %.3f, integrate %.3f, hull %.3f, distances %.3f, events %.3f\n",
 		p.steps, p.cores, p.hulls, p.setup*1000, p.solve*1000, p.integrate*1000, p.hull*1000, p.distances*1000, p.events*1000 );
 }
 
-static void PrintStartTimes( const TimeDemoStart &s )
+static void PrintStartTimes( const CTimeDemoReport &report, const TimeDemoStart &s )
 {
-	ConMsg( "    start (ms): lock %.3f, interpolate %.3f, view %.3f, animations %.3f, changed %.3f, simulate %.3f, physics %.3f, bones %.3f, effects %.3f, particles %.3f, visible %.3f\n",
+	report( "    start (ms): lock %.3f, interpolate %.3f, view %.3f, animations %.3f, changed %.3f, simulate %.3f, physics %.3f, bones %.3f, effects %.3f, particles %.3f, visible %.3f\n",
 		s.lock*1000, s.interpolate*1000, s.view*1000, s.animations*1000, s.changed*1000, s.simulate*1000,
 		s.physics*1000, s.bones*1000, s.effects*1000, s.particles*1000, s.visible*1000 );
-	PrintChangedTimes( s );
-	PrintPhysicsTimes( s );
+	PrintChangedTimes( report, s );
+	PrintPhysicsTimes( report, s );
 }
 
-static void PrintPostDetails( const TimeDemoPost &p )
+static void PrintPostDetails( const CTimeDemoReport &report, const TimeDemoPost &p )
 {
 	if ( !p.calls )
 		return;
 
-	ConMsg( "    post (ms): %d calls, MDLCache lock %.3f, callbacks %.3f (model %.3f, animation %.3f), observer changes %d, last mode %d\n",
+	report( "    post (ms): %d calls, MDLCache lock %.3f, callbacks %.3f (model %.3f, animation %.3f), observer changes %d, last mode %d\n",
 		p.calls, p.lock*1000, p.callbacks*1000, p.model*1000, p.animation*1000, p.observerChanges,
 		p.observerChanges ? p.observerMode : -1 );
-	ConMsg( "    model stages (ms): lookup %.3f, lazy loads %d (%.3f), OnNewModel %.3f, visibility %.3f\n",
+	report( "    model stages (ms): lookup %.3f, lazy loads %d (%.3f), OnNewModel %.3f, visibility %.3f\n",
 		p.lookup*1000, p.misses, p.lazyLoad*1000, p.newModel*1000, p.visibility*1000 );
 	if ( p.misses )
-		ConMsg( "    slowest lazy model: #%d %.3f ms\n", p.slowModel.index, p.slowModel.seconds*1000 );
-	ConMsg( "    longest callback: %s #%d update %d, %.3f ms\n", p.networkClass, p.index, p.update, p.longest*1000 );
+		report( "    slowest lazy model: #%d %.3f ms\n", p.slowModel.index, p.slowModel.seconds*1000 );
+	report( "    longest callback: %s #%d update %d, %.3f ms\n", p.networkClass, p.index, p.update, p.longest*1000 );
 }
 
-static void PrintGlyphDetails( const TimeDemoGlyphs &g )
+static void PrintGlyphDetails( const CTimeDemoReport &report, const TimeDemoGlyphs &g )
 {
 	if ( !g.count )
 		return;
 
-	ConMsg( "    glyphs (ms): %d raster %.3f, %d uploads %.3f (downloads %d, material lock %.3f)\n",
+	report( "    glyphs (ms): %d raster %.3f, %d uploads %.3f (downloads %d, material lock %.3f)\n",
 		g.count, g.raster*1000, g.uploads, g.upload*1000, g.downloads, g.lock*1000 );
-	ConMsg( "    longest raster: %s #%u height %d U+%04X %.3f ms, longest upload: %s #%u first U+%04X count %d %.3f ms\n",
+	report( "    longest raster: %s #%u height %d U+%04X %.3f ms, longest upload: %s #%u first U+%04X count %d %.3f ms\n",
 		g.face, g.font, g.height, g.code, g.longest*1000, g.uploadFace, g.uploadFont, g.uploadCode, g.batch, g.longestUpload*1000 );
 }
 
@@ -2111,123 +2148,133 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 	{
 		time = 1;
 	}
+	if ( frames <= 0 )
+		return;
+
+	static unsigned run = 0;
+	CTimeDemoReport report;
+	report( "\n=== Timedemo build %s, process run %u, demo %s ===\n",
+		TIMEDEMO_REVISION, ++run, V_UnqualifiedFileName( m_DemoFile.m_szFileName ) );
+	report( "    interfaces: %s client %d surface %d, %s connected %d, learned model requests %d\n",
+		TIMEDEMO_RENDER_VERSION, g_TimeDemoRender.hasClient, g_TimeDemoRender.hasSurface,
+		TIMEDEMO_MATERIAL_VERSION, m_pMaterialTimer != nullptr, cl.GetLearnedPreloadCount() );
 	float flVariability = (m_flTotalFPSVariability / (float)frames);
-	ConMsg ("%i frames %5.3f seconds %5.2f fps (%5.2f ms/f) %5.3f fps variability\n", frames, time, frames/time, 1000*time/frames, flVariability );
+	report ("%i frames %5.3f seconds %5.2f fps (%5.2f ms/f) %5.3f fps variability\n", frames, time, frames/time, 1000*time/frames, flVariability );
 
 	TimeDemoFrameStats_t frameStats;
 	bool bHaveFrameStats = ComputeTimeDemoFrameStats( m_TimeDemoFrameTimes, frameStats );
 	if ( bHaveFrameStats )
 	{
-		ConMsg( "1%% low %5.2f fps, 0.1%% low %5.2f fps, 99th percentile %5.2f ms/f, max %5.2f ms/f\n",
+		report( "1%% low %5.2f fps, 0.1%% low %5.2f fps, 99th percentile %5.2f ms/f, max %5.2f ms/f\n",
 			frameStats.m_flLow1FPS, frameStats.m_flLow01FPS, frameStats.m_flP99MS, frameStats.m_flMaxMS );
 	}
 	if ( m_nSlowFrameCount )
 	{
 		if ( m_PresentStats.jobs )
 		{
-			ConMsg( "Device Present: %d queued jobs, %d over 4 ms, peak %.3f ms at dem_tick %d\n",
+			report( "Device Present: %d queued jobs, %d over 4 ms, peak %.3f ms at dem_tick %d\n",
 				m_PresentStats.jobs, m_PresentStats.over4ms, m_PresentStats.peak * 1000, m_PresentStats.peakTick );
 			const TimeDemoPresent &device = m_PresentStats.peakDevice;
-			ConMsg( "    peak device: windowed %d, 9Ex %d, buffers %u, swap effect %u, interval 0x%08x\n",
+			report( "    peak device: windowed %d, 9Ex %d, buffers %u, swap effect %u, interval 0x%08x\n",
 				device.windowed, device.ex, device.buffers, device.swapEffect, device.interval );
 		}
 		for ( int i = 0; i < m_PresentStats.over4ms && i < ARRAYSIZE( m_PresentStats.stalls ); ++i )
 		{
 			const PresentStats_t::Stall &s = m_PresentStats.stalls[i];
-			ConMsg( "    Present stall: job dem_tick %d API %.3f ms, host frame %d wait %.3f ms, wall %.3f ms\n",
+			report( "    Present stall: job dem_tick %d API %.3f ms, host frame %d wait %.3f ms, wall %.3f ms\n",
 				s.packetTick, s.api*1000, s.frame, s.wait*1000, s.wall*1000 );
-			ConMsg( "    queue (ms): dispatch %.3f, execute %.3f, calls %d, longest API overlap with host wait %.3f\n",
+			report( "    queue (ms): dispatch %.3f, execute %.3f, calls %d, longest API overlap with host wait %.3f\n",
 				s.dispatch*1000, s.execute*1000, s.calls, s.overlap*1000 );
 		}
 		if ( m_ClientPeak.frame )
 		{
 			const double *c = m_ClientPeak.passes.seconds;
-			ConMsg( "Client peak frame %d dem_tick %d: %.3f ms (read %.3f, entities %.3f, messages %.3f, packet_end %.3f, panels %.3f, spectator %.3f, glyphs %.3f, other %.3f)\n",
+			report( "Client peak frame %d dem_tick %d: %.3f ms (read %.3f, entities %.3f, messages %.3f, packet_end %.3f, panels %.3f, spectator %.3f, glyphs %.3f, other %.3f)\n",
 				m_ClientPeak.frame, m_ClientPeak.packetTick, m_ClientPeak.seconds*1000,
 				c[TD_READ]*1000, EntityTotal( c )*1000, c[TD_MESSAGES]*1000, c[TD_PACKET_END]*1000,
 				c[TD_PANELS]*1000, c[TD_SPECTATOR]*1000, c[TD_GLYPHS]*1000, c[TD_OTHER]*1000 );
-			PrintEntityTimes( c );
-			PrintNetworkTimes( m_ClientPeak.passes.network );
+			PrintEntityTimes( report, c );
+			PrintNetworkTimes( report, m_ClientPeak.passes.network );
 		}
 		if ( m_PostPeak.frame )
 		{
-			ConMsg( "PostDataUpdate peak frame %d dem_tick %d: %.3f ms\n",
+			report( "PostDataUpdate peak frame %d dem_tick %d: %.3f ms\n",
 				m_PostPeak.frame, m_PostPeak.packetTick, m_PostPeak.seconds*1000 );
-			PrintPostDetails( m_PostPeak.passes.post );
+			PrintPostDetails( report, m_PostPeak.passes.post );
 		}
 		if ( m_StartPeak.frame && g_TimeDemoRender.hasClient )
 		{
-			ConMsg( "Render start peak frame %d dem_tick %d: %.3f ms\n",
+			report( "Render start peak frame %d dem_tick %d: %.3f ms\n",
 				m_StartPeak.frame, m_StartPeak.packetTick, m_StartPeak.seconds*1000 );
-			PrintStartTimes( m_StartPeak.passes.start );
+			PrintStartTimes( report, m_StartPeak.passes.start );
 		}
 		if ( m_ChangedPeak.frame && m_ChangedPeak.frame != m_StartPeak.frame )
 		{
-			ConMsg( "Data change peak frame %d dem_tick %d: %.3f ms\n",
+			report( "Data change peak frame %d dem_tick %d: %.3f ms\n",
 				m_ChangedPeak.frame, m_ChangedPeak.packetTick, m_ChangedPeak.seconds*1000 );
-			PrintChangedTimes( m_ChangedPeak.passes.start );
+			PrintChangedTimes( report, m_ChangedPeak.passes.start );
 		}
 		if ( m_PhysicsPeak.frame && m_PhysicsPeak.frame != m_StartPeak.frame )
 		{
-			ConMsg( "Physics peak frame %d dem_tick %d: %.3f ms\n",
+			report( "Physics peak frame %d dem_tick %d: %.3f ms\n",
 				m_PhysicsPeak.frame, m_PhysicsPeak.packetTick, m_PhysicsPeak.seconds*1000 );
-			PrintPhysicsTimes( m_PhysicsPeak.passes.start );
+			PrintPhysicsTimes( report, m_PhysicsPeak.passes.start );
 		}
 		if ( m_ReleasePeak.frame && m_ReleasePeak.frame != m_ClientPeak.frame )
 		{
-			ConMsg( "Release peak frame %d dem_tick %d: %.3f ms\n",
+			report( "Release peak frame %d dem_tick %d: %.3f ms\n",
 				m_ReleasePeak.frame, m_ReleasePeak.packetTick, m_ReleasePeak.seconds*1000 );
-			PrintNetworkTimes( m_ReleasePeak.passes.network );
+			PrintNetworkTimes( report, m_ReleasePeak.passes.network );
 		}
 		if ( m_GlyphPeak > 0 )
 		{
-			ConMsg( "Render glyph misses peak %.3f ms at dem_tick %d\n", m_GlyphPeak*1000, m_GlyphPeakTick );
-			PrintGlyphDetails( m_GlyphDetails );
+			report( "Render glyph misses peak %.3f ms at dem_tick %d\n", m_GlyphPeak*1000, m_GlyphPeakTick );
+			PrintGlyphDetails( report, m_GlyphDetails );
 		}
-		ConMsg( "Slowest complete frames (ms)\n" );
+		report( "Slowest complete frames (ms)\n" );
 		if ( !g_TimeDemoRender.hasClient )
-			ConMsg( "Client render breakdown unavailable (included in other)\n" );
+			report( "Client render breakdown unavailable (included in other)\n" );
 		for ( int i = 0; i < m_nSlowFrameCount; ++i )
 		{
 			const SlowFrame_t &f = m_SlowFrames[i];
-			ConMsg( "  frame %d tick %d: %.3f ms (render %.3f, client %.3f, cl_dll %.3f, sound %.3f)\n",
+			report( "  frame %d tick %d: %.3f ms (render %.3f, client %.3f, cl_dll %.3f, sound %.3f)\n",
 				f.frame, f.tick, f.seconds * 1000.0, f.render * 1000.0, f.client * 1000.0,
 				f.clientDLL * 1000.0, f.sound * 1000.0 );
 			const double *c = f.clientPasses.seconds;
-			ConMsg( "    client stages: read %.3f, entities %.3f, messages %.3f, packet_end %.3f, panels %.3f, spectator %.3f, other %.3f\n",
+			report( "    client stages: read %.3f, entities %.3f, messages %.3f, packet_end %.3f, panels %.3f, spectator %.3f, other %.3f\n",
 				c[TD_READ]*1000, EntityTotal( c )*1000, c[TD_MESSAGES]*1000, c[TD_PACKET_END]*1000,
 				c[TD_PANELS]*1000, c[TD_SPECTATOR]*1000, c[TD_OTHER]*1000 );
-			PrintEntityTimes( c );
-			PrintNetworkTimes( f.clientPasses.network );
-			PrintPostDetails( f.clientPasses.post );
+			PrintEntityTimes( report, c );
+			PrintNetworkTimes( report, f.clientPasses.network );
+			PrintPostDetails( report, f.clientPasses.post );
 			if ( g_TimeDemoRender.hasClient )
-				PrintStartTimes( f.passes.start );
-			PrintGlyphDetails( f.passes.glyphs );
+				PrintStartTimes( report, f.passes.start );
+			PrintGlyphDetails( report, f.passes.glyphs );
 			const double *t = f.passes.seconds;
 			if ( g_TimeDemoRender.hasSurface )
-				ConMsg( "    glyph misses (ms): client %.3f, render %.3f\n", c[TD_GLYPHS]*1000, t[TD_GLYPHS]*1000 );
+				report( "    glyph misses (ms): client %.3f, render %.3f\n", c[TD_GLYPHS]*1000, t[TD_GLYPHS]*1000 );
 			if ( t[TD_PANELS] || t[TD_SPECTATOR] )
-				ConMsg( "    render UI (ms): panels %.3f, spectator %.3f\n", t[TD_PANELS]*1000, t[TD_SPECTATOR]*1000 );
-			ConMsg( "    dem_tick %d: start %.3f, world_list %.3f, world %.3f, entity_list %.3f, opaque %.3f, translucent %.3f\n",
+				report( "    render UI (ms): panels %.3f, spectator %.3f\n", t[TD_PANELS]*1000, t[TD_SPECTATOR]*1000 );
+			report( "    dem_tick %d: start %.3f, world_list %.3f, world %.3f, entity_list %.3f, opaque %.3f, translucent %.3f\n",
 				f.packetTick, t[TD_START]*1000, t[TD_WORLD_LIST]*1000, t[TD_WORLD]*1000, t[TD_ENTITY_LIST]*1000,
 				t[TD_OPAQUE]*1000, t[TD_TRANSLUCENT]*1000 );
-			ConMsg( "    shadows %.3f, lightmaps %.3f, effects %.3f, vgui %.3f, swap %.3f, end %.3f, other %.3f\n",
+			report( "    shadows %.3f, lightmaps %.3f, effects %.3f, vgui %.3f, swap %.3f, end %.3f, other %.3f\n",
 				t[TD_SHADOWS]*1000, t[TD_LIGHTMAPS]*1000, t[TD_EFFECTS]*1000, t[TD_VGUI]*1000,
 				t[TD_SWAP]*1000, t[TD_END]*1000, t[TD_OTHER]*1000 );
 			const TimeDemoMaterial &m = f.material;
 			if ( m.measured )
 			{
-				ConMsg( "    end mode %d: prepare %.3f, wait %.3f, complete %.3f, begin_queue %.3f, submit %.3f, tail %.3f\n",
+				report( "    end mode %d: prepare %.3f, wait %.3f, complete %.3f, begin_queue %.3f, submit %.3f, tail %.3f\n",
 					m.mode, m.prepare*1000, m.wait*1000, m.complete*1000, m.beginQueue*1000, m.submit*1000, m.tail*1000 );
 				if ( m.hasPrevious )
 				{
 					const TimeDemoQueueJob &job = m.previous;
-					ConMsg( "    previous job dem_tick %d: dispatch %.3f, execute %.3f (present %.3f)\n",
+					report( "    previous job dem_tick %d: dispatch %.3f, execute %.3f (present %.3f)\n",
 						job.packetTick, job.dispatch*1000, job.execute*1000, job.present*1000 );
 					const TimeDemoPresent &p = job.stages;
 					if ( p.swaps )
 					{
-						ConMsg( "    present stages: swaps %d, calls %d, lock %.3f, flush %.3f, end_scene %.3f, prepare %.3f, api %.3f, cleanup %.3f, begin_scene %.3f\n",
+						report( "    present stages: swaps %d, calls %d, lock %.3f, flush %.3f, end_scene %.3f, prepare %.3f, api %.3f, cleanup %.3f, begin_scene %.3f\n",
 							p.swaps, p.calls, p.lock*1000, p.flush*1000, p.endScene*1000, p.prepare*1000,
 							p.api*1000, p.cleanup*1000, p.beginScene*1000 );
 					}
@@ -2235,8 +2282,14 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 			}
 		}
 	}
+	report( "=== End timedemo run %u ===\n", run );
 	bool bFileExists = g_pFileSystem->FileExists( "SourceBench.csv" );
 	FileHandle_t fileHandle = g_pFileSystem->Open( "SourceBench.csv", "a+" );
+	if ( !fileHandle )
+	{
+		Warning( "Timedemo: cannot append to SourceBench.csv\n" );
+		return;
+	}
 	int width, height;
 	CMatRenderContextPtr pRenderContext( materials );
 	pRenderContext->GetWindowSize( width, height );

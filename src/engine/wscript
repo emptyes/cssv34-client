@@ -354,7 +354,17 @@ def build(bld):
 		'audio/',
 	]
 
+	# The source tree can be a subdirectory of the Git checkout.
+	revision = os.environ.get('GITHUB_SHA', '')
+	if not revision and bld.env.GIT:
+		try:
+			revision = bld.cmd_and_log([bld.env.GIT[0], 'rev-parse', 'HEAD'],
+				cwd=bld.path.abspath()).strip()
+		except Exception:
+			revision = ''
 	defines = []
+	if len(revision) in (40, 64) and all(c in '0123456789abcdefABCDEF' for c in revision):
+		defines.append('TIMEDEMO_REVISION="' + revision + '"')
 
 	libs = ['tier0','vgui_controls','dmxloader','tier1','tier2','tier3','bitmap','vstdlib','appframework','datamodel','vtf','mathlib','steam_api','matsys_controls','BZ2','SDL2','JPEG','ZLIB','OPENAL','CURL' ]
 

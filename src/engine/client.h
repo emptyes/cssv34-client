@@ -201,6 +201,7 @@ public:
 	// Public API to models
 	model_t				*GetModel( int index );
 	void				SetModel( int tableIndex );
+	int					GetLearnedPreloadCount() const;
 	int					LookupModelIndex( char const *name );
 
 	// Public API to generic

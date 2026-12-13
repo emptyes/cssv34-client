@@ -806,6 +806,12 @@ private:
 
 static CSlowModelHistory s_SlowModels = {};
 static int s_nLearnedPreloads;
+
+int CClientState::GetLearnedPreloadCount() const
+{
+	return s_nLearnedPreloads;
+}
+
 static ConVar cl_preload_slow_models( "cl_preload_slow_models", "1", FCVAR_NONE,
 	"Preload up to 16 costliest model misses on this map (at least 0.125 ms this session)." );
 

@@ -75,7 +75,12 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   for the full breakdown. Nested passes count only toward the innermost category.
   `start` measures the client render-start notification, `swap` includes snapshots and
   buffer swapping, `end` measures the material system's EndFrame, and `other` covers
-  remaining render time. The breakdown is console-only. Use `condump` after the run.
+  remaining render time. Each completed run appends its full benchmark report
+  to `SourceBench.txt` alongside the CSV after timing stops. The header records
+  the engine Git revision (or local build time), run number within the process,
+  demo name, connected timing interfaces and learned model request count.
+  For three passes use `timedemo_runcount 3` followed by `timedemo <demo>`.
+  The text file keeps the cold run even when console scrollback fills up.
 
   `client stages` separates packet reading, entity updates, user messages, packet
   completion, viewport panel refreshes and the CS spectator panel. The client peak
@@ -121,7 +126,12 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   lookups and changes and reports misses by precache table index. A model
   miss can be part of a lookup. The first 12 queued jobs with Present API
   time over 4 ms include the host frame that collected the job, its wait and
-  its wall time. These intervals overlap and should not be added together.
+  its wall time. The overlap is the intersection of the longest Present call
+  in that job and the host wait. The device line records the swap effect,
+  buffer count, presentation interval and windowed mode at peak API time.
+  VPhysics reports cleanup, sleep processing, simulation and friction. IVP
+  breaks down fixed steps inside simulation, including solver, integration,
+  hull and collision work. These nested times must not be added to the total.
   Use matching engine, client, materialsystem and vguimatsurface binaries.
 
   With a matching material system, the `end` line shows the actual rendering mode
