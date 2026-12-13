@@ -149,6 +149,8 @@ private:
 	IVP_Environment					*m_pPhysEnv;
 	IVP_Controller					*m_pDragController;
 	IVPhysicsDebugOverlay			*m_pDebugOverlay;			// Interface to use for drawing debug overlays.
+	void TrackObject( IPhysicsObject *object );
+	void UntrackObject( int index );
 	CUtlVector<IPhysicsObject *>	m_objects;
 	CUtlVector<IPhysicsObject *>	m_deadObjects;
 	CUtlVector<CPhysicsFluidController *> m_fluids;

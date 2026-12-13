@@ -111,7 +111,7 @@ bool CPhysicsEnvironment::Restore( const physrestoreparams_t &params )
 			AddPtrAssociation( pOldObject, *params.ppObject );
 			if ( type == PIID_IPHYSICSOBJECT )
 			{
-				m_objects.AddToTail( (IPhysicsObject *)(*params.ppObject) );
+				TrackObject( (IPhysicsObject *)(*params.ppObject) );
 			}
 			return true;
 		}

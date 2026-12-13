@@ -389,27 +389,16 @@ public:
 	}
 	void UpdateSleepObjects( void )
 	{
-		int i;
-
-		CUtlVector<CPhysicsObject *> sleepObjects;
-
-		for ( i = 0; i < m_activeObjects.Count(); i++ )
+		// NotifySleep only changes the object's state. DeleteObject swaps
+		// in an already visited awake object, preserving the old removal order.
+		for ( int i = m_activeObjects.Count() - 1; i >= 0; --i )
 		{
-			CPhysicsObject *pObject = m_activeObjects[i];
-			
-			if ( pObject->GetSleepState() != OBJ_AWAKE )
+			CPhysicsObject *object = m_activeObjects[i];
+			if ( object->GetSleepState() != OBJ_AWAKE )
 			{
-				sleepObjects.AddToTail( pObject );
+				object->NotifySleep();
+				DeleteObject( object );
 			}
-		}
-
-		for ( i = sleepObjects.Count()-1; i >= 0; --i )
-		{
-			// put fully to sleep
-			sleepObjects[i]->NotifySleep();
-
-			// remove from the active list
-			DeleteObject( sleepObjects[i] );
 		}
 	}
 
@@ -1272,12 +1261,28 @@ void CPhysicsEnvironment::GetGravity( Vector *pGravityVector ) const
 }
 
 
+void CPhysicsEnvironment::TrackObject( IPhysicsObject *object )
+{
+	const int index = m_objects.AddToTail( object );
+	if ( object )
+		static_cast<CPhysicsObject *>( object )->m_environmentIndex = index;
+}
+
+void CPhysicsEnvironment::UntrackObject( int index )
+{
+	static_cast<CPhysicsObject *>( m_objects[index] )->m_environmentIndex = -1;
+	m_objects.FastRemove( index );
+	// FastRemove moves the last entry into the vacated slot.
+	if ( index < m_objects.Count() && m_objects[index] )
+		static_cast<CPhysicsObject *>( m_objects[index] )->m_environmentIndex = index;
+}
+
 IPhysicsObject *CPhysicsEnvironment::CreatePolyObject( const CPhysCollide *pCollisionModel, int materialIndex, const Vector& position, const QAngle& angles, objectparams_t *pParams )
 {
 	IPhysicsObject *pObject = ::CreatePhysicsObject( this, pCollisionModel, materialIndex, position, angles, pParams, false );
 	if ( pObject )
 	{
-		m_objects.AddToTail( pObject );
+		TrackObject( pObject );
 	}
 	return pObject;
 }
@@ -1287,7 +1292,7 @@ IPhysicsObject *CPhysicsEnvironment::CreatePolyObjectStatic( const CPhysCollide 
 	IPhysicsObject *pObject = ::CreatePhysicsObject( this, pCollisionModel, materialIndex, position, angles, pParams, true );
 	if ( pObject )
 	{
-		m_objects.AddToTail( pObject );
+		TrackObject( pObject );
 	}
 	return pObject;
 }
@@ -1312,7 +1317,7 @@ IPhysicsObject *CPhysicsEnvironment::UnserializeObjectFromBuffer( void *pGameDat
 	IPhysicsObject *pObject = ::CreateObjectFromBuffer( this, pGameData, pBuffer, bufferSize, enableCollisions );
 	if ( pObject )
 	{
-		m_objects.AddToTail( pObject );
+		TrackObject( pObject );
 	}
 	return pObject;
 }
@@ -1387,7 +1392,7 @@ bool CPhysicsEnvironment::TransferObject( IPhysicsObject *pObject, IPhysicsEnvir
 	Assert( objectTemplate.hasShadowController == false );
 
 	//destroy the existing version of the object
-	m_objects.FastRemove( iIndex );
+	UntrackObject( iIndex );
 	pPhysics->ForceSilentDelete();
 	m_pSleepEvents->DeleteObject( pPhysics );
 	pPhysics->CPhysicsObject::~CPhysicsObject();
@@ -1395,7 +1400,7 @@ bool CPhysicsEnvironment::TransferObject( IPhysicsObject *pObject, IPhysicsEnvir
 	//now recreate in place in the destination environment
 	CPhysicsEnvironment *pDest = static_cast<CPhysicsEnvironment *>(pDestinationEnvironment);
 	CreateObjectFromBuffer_UseExistingMemory( pDest, pGameData, (unsigned char *)&objectTemplate, sizeof(objectTemplate), pPhysics );
-	pDest->m_objects.AddToTail( pObject );
+	pDest->TrackObject( pObject );
 
 	//even if this is going to sleep in a second, put it active right away to fix some object hitching problems
 	pPhysics->Wake();
@@ -1593,20 +1598,15 @@ void CPhysicsEnvironment::DestroyObject( IPhysicsObject *pObject )
 		return;
 	}
 
-	// search from the end because we usually delete the most recent objects during run time
-	int index = -1;
-	for ( int i = m_objects.Count(); --i >= 0; )
-	{
-		if ( m_objects[i] == pObject )
-		{
-			index = i;
-			break;
-		}
-	}
+	// Validate against this environment before using the slot. Keep the
+	// original lookup as a fallback for objects with a stale index.
+	int index = static_cast<CPhysicsObject *>( pObject )->m_environmentIndex;
+	if ( index < 0 || index >= m_objects.Count() || m_objects[index] != pObject )
+		index = m_objects.Find( pObject );
 
 	if ( index != -1 )
 	{
-		m_objects.FastRemove( index );
+		UntrackObject( index );
 	}
 	else
 	{
@@ -1708,7 +1708,7 @@ void CPhysicsEnvironment::ClearDeadObjects( void )
 		m_pSleepEvents->DeleteObject( pObject );
 		delete pObject;
 	}
-	m_deadObjects.Purge();
+	m_deadObjects.RemoveAll(); // Reuse storage until the environment is destroyed.
 	m_pDeleteQueue->DeleteAll();
 }
 
@@ -1878,7 +1878,7 @@ void CPhysicsEnvironment::PhantomRemove( CPhysicsObject *pObject )
 IPhysicsObject *CPhysicsEnvironment::CreateSphereObject( float radius, int materialIndex, const Vector& position, const QAngle& angles, objectparams_t *pParams, bool isStatic )
 {
 	IPhysicsObject *pObject = ::CreatePhysicsSphere( this, radius, materialIndex, position, angles, pParams, isStatic );
-	m_objects.AddToTail( pObject );
+	TrackObject( pObject );
 	return pObject;
 }
 
