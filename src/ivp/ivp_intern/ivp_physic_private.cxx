@@ -430,16 +430,18 @@ IVP_BOOL IVP_Core::revive_simulation_core()
     IVP_ASSERT( !core->physical_unmoveable );
     IVP_ASSERT( core->movement_state == IVP_MT_NOT_SIM);
 
-    for(int c = core->objects.len()-1;c>=0;c--) {
-	IVP_Real_Object *r_obj=core->objects.element_at(c);
-	IVP_IF(1) {
-	    IVP_ASSERT( r_obj->get_movement_state() >= IVP_MT_NOT_SIM );
-	}
-	r_obj->set_movement_state(IVP_MT_MOVING);
-
+    // A compound core must expose every member as moving before the
+    // first collision search. init_core_for_simulation sets the state
+    // itself immediately before each search, enough for a single object.
+    if (core->objects.len() > 1) {
+        for (int c = core->objects.len()-1; c >= 0; --c) {
+            IVP_Real_Object *r_obj = core->objects.element_at(c);
+            IVP_ASSERT(r_obj->get_movement_state() >= IVP_MT_NOT_SIM);
+            r_obj->set_movement_state(IVP_MT_MOVING);
+        }
     }
-    
-    core->init_core_for_simulation();
+
+    core->init_core_for_simulation(stats ? &timer : nullptr);
     IVP_Event_Sim es(environment, environment->get_next_PSI_time() - environment->get_current_time());
     core->calc_next_PSI_matrix_zero_speed(&es);
 

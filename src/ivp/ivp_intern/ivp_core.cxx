@@ -9,6 +9,7 @@
 #endif
 
 #include <ivp_physics.hxx>
+#include "../../public/timedemo_physics.h"
 #include <ivu_matrix_macros.hxx>
 #include <ivu_float.hxx>
 #include <ivu_memory.hxx>
@@ -730,28 +731,27 @@ void IVP_Core::reset_freeze_check_values() {
 }
 
 // init core for calc_next_PSI_matrix
-void IVP_Core::init_core_for_simulation(){
+void IVP_Core::init_core_for_simulation(const TimeDemoPhysicsClock *profile){
     IVP_ASSERT(movement_state == IVP_MT_NOT_SIM);
     movement_state = IVP_MT_MOVING;
 
-    //speed_change.set_to_zero();
-    //rot_speed_change.set_to_zero();
-    
-    IVP_Time time = environment->get_current_time();
-
-    IVP_Time last_time = time - environment->get_delta_PSI_time();
-    this->time_of_last_psi = last_time;
-
     reset_freeze_check_values();
-    
-    this->time_of_last_psi = time;
+    this->time_of_last_psi = environment->get_current_time();
     for(int c = objects.len()-1;c>=0;c--){
 	IVP_Real_Object *r_obj=this->objects.element_at(c);
 	IVP_ASSERT(r_obj->get_movement_state()!=IVP_MT_STATIC);
 	r_obj->set_movement_state(IVP_MT_MOVING);
 	IVP_Hull_Manager *h_manager = r_obj->get_hull_manager(); 
 	h_manager->init_hull_for_simulation();
-	r_obj->get_all_near_mindists();
+        // recheck_ov_element returns immediately for collision-disabled objects.
+        if (!r_obj->get_ov_element())
+            continue;
+        const double start = profile ? profile->now() : 0;
+        r_obj->get_all_near_mindists();
+        if (profile) {
+            profile->target->wakeSearch += profile->now() - start;
+            ++profile->target->wakeSearches;
+        }
     }
 }
 

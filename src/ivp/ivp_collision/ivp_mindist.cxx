@@ -711,12 +711,20 @@ void IVP_Mindist_Manager::recheck_ov_element(IVP_Real_Object *object){
 	return;			// thats it, IVP_Universe_Manager can only add objects which do not have collision candidates except object
     }
 
+    // The tree and hull event must be updated even for isolated objects.
+    // Once that is done there is nothing to reconcile if both lists are empty.
+    const int old_count = elem->collision_fvector.len();
+    if (!old_count && !colliding_elements.len())
+        return;
+
     IVP_Collision_Filter *coll_filter = environment->get_collision_filter();
 
     short a_buffer[1024];
-    int buffer_size = 1024;
-    { // optimize buffersize in order to reduce memory fills at diffhash
-	int ref_size = elem->collision_fvector.len() + colliding_elements.len() + 1;
+    // Only old collisions are inserted. An empty table never needs to
+    // grow with the number of nearby objects on the first search.
+    int buffer_size = old_count ? 1024 : 4;
+    if (old_count) {
+	int ref_size = old_count + colliding_elements.len() + 1;
 	ref_size <<= 2;
 	while ( buffer_size > ref_size) buffer_size >>= 1;
     }

@@ -2108,6 +2108,9 @@ static void PrintPhysicsTimes( const CTimeDemoReport &report, const TimeDemoStar
 	if ( p.awakened )
 		report( "    IVP wake (ms): cores %d, grew contacts %d, init %.3f, contacts %.3f, events %.3f\n",
 			p.awakened, p.grewContacts, p.wakeInit*1000, p.wakeContacts*1000, p.wakeEvents*1000 );
+	if ( p.wakeSearches )
+		report( "    IVP init (ms): %d collision searches %.3f, remaining %.3f\n",
+			p.wakeSearches, p.wakeSearch*1000, (p.wakeInit - p.wakeSearch)*1000 );
 }
 
 static void PrintStartTimes( const CTimeDemoReport &report, const TimeDemoStart &s )

@@ -311,7 +311,7 @@ public:
      *	type:		private, internal
      *	section:	core state change handling
      ********************************************************************************/
-    void init_core_for_simulation();
+    void init_core_for_simulation(const struct TimeDemoPhysicsClock *profile = nullptr);
     void stop_physical_movement(); // to avoid unwanted inter/extrapolations on calm objects
     void fire_event_object_frozen(); // just send events
     void freeze_simulation_core();
