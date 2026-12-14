@@ -1942,6 +1942,19 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 			if ( frame > 0 && m_bDetailedTimeDemo )
 			{
 				const TimeDemoStart &s = g_TimeDemoRender.times.start;
+				HostTotals_t &h = m_HostTotals;
+				h.lock += s.lock;
+				h.interpolate += s.interpolate;
+				h.view += s.view;
+				h.animations += s.animations;
+				h.changed += s.changed;
+				h.simulate += s.simulate;
+				h.physics += s.physics;
+				h.bones += s.bones;
+				h.effects += s.effects;
+				h.particles += s.particles;
+				h.visible += s.visible;
+
 				if ( s.changed > m_ChangedPeak.seconds )
 					m_ChangedPeak = { frame, packetTick, s.changed, g_TimeDemoRender.times };
 				if ( s.physics > m_PhysicsPeak.seconds )
@@ -2256,6 +2269,10 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 		if ( m_bDetailedTimeDemo )
 			report( "    render mean (us): start %.2f, world+list %.2f, opaque %.2f, translucent %.2f, vgui %.2f, end %.2f (wait %.2f)\n",
 				h.start*us, h.world*us, h.opaque*us, h.translucent*us, h.ui*us, h.end*us, h.wait*us );
+		if ( m_bDetailedTimeDemo && g_TimeDemoRender.hasClient )
+			report( "    start mean (us): lock %.2f, interpolate %.2f, view %.2f, animations %.2f, changed %.2f, simulate %.2f, physics %.2f, bones %.2f, effects %.2f, particles %.2f, visible %.2f\n",
+				h.lock*us, h.interpolate*us, h.view*us, h.animations*us, h.changed*us, h.simulate*us,
+				h.physics*us, h.bones*us, h.effects*us, h.particles*us, h.visible*us );
 		if ( m_PresentStats.jobs )
 			report( "    queue mean (us): execute %.2f (Present API %.2f)\n",
 				h.execute*1e6/m_PresentStats.jobs, h.api*1e6/m_PresentStats.jobs );

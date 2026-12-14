@@ -124,7 +124,10 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   `events` separates player spawns and round starts, including prop recreation
   and audio reset, and names the slowest individual listener. `lifetime` reports
   entity creation, release and baseline writes during decoding, plus PVS transitions.
-  The render-start peak is also reported independently. Its intervals include
+  The render-start peak is also reported independently. With a matching
+  client, `start mean` averages the same intervals over all complete frames,
+  including frames without a physics step or data changes. These intervals
+  overlap the render-start total. They include
   adjacent setup work, e.g. `view` includes bone cache invalidation and camera
   setup, and `visible` includes attachment updates and leaf system insertion.
   The report tracks peak change processing, physics and entity release even
