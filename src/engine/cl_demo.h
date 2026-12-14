@@ -191,6 +191,7 @@ public:
 		int count;
 		double wall, render, client, clientDLL, sound;
 		double start, world, opaque, translucent, uiSimulate, uiPaint, end, wait, execute, api;
+		double uiRoot, uiClient, uiTools, think;
 		double lock, interpolate, view, animations, changed, simulate, physics, bones, effects, particles, visible;
 	} m_HostTotals = {};
 	int m_nSlowFrameCount = 0;

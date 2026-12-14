@@ -1890,7 +1890,10 @@ void CEngineVGui::Paint( PaintMode_t mode )
 			staticClientDLLPanel->SetVisible(false);
 			staticClientDLLToolsPanel->SetVisible(false);
 
-			vgui::surface()->PaintTraverseEx(pVPanel, true);
+			{
+				CTimeDemoPass traverse( &g_TimeDemoRender, TD_VGUI_UI );
+				vgui::surface()->PaintTraverseEx(pVPanel, true);
+			}
 
 			staticClientDLLPanel->SetVisible(saveVisible);
 			staticClientDLLToolsPanel->SetVisible(saveToolsVisible);
@@ -1908,14 +1911,20 @@ void CEngineVGui::Paint( PaintMode_t mode )
 			vgui::VPANEL ingameRoot = staticClientDLLPanel->GetVPanel();
 			vgui::VPANEL saveParent = vgui::ipanel()->GetParent(ingameRoot);
 			vgui::ipanel()->SetParent(ingameRoot, 0);
-			vgui::surface()->PaintTraverseEx(ingameRoot, true);
+			{
+				CTimeDemoPass traverse( &g_TimeDemoRender, TD_VGUI_CLIENT );
+				vgui::surface()->PaintTraverseEx(ingameRoot, true);
+			}
 			vgui::ipanel()->SetParent(ingameRoot, saveParent);
 
 			// Overlay the client .dll tools next
 			vgui::VPANEL ingameToolsRoot = staticClientDLLToolsPanel->GetVPanel();
 			vgui::VPANEL saveToolParent = vgui::ipanel()->GetParent(ingameToolsRoot);
 			vgui::ipanel()->SetParent(ingameToolsRoot, 0);
-			vgui::surface()->PaintTraverseEx(ingameToolsRoot, true);
+			{
+				CTimeDemoPass traverse( &g_TimeDemoRender, TD_VGUI_TOOLS );
+				vgui::surface()->PaintTraverseEx(ingameToolsRoot, true);
+			}
 			vgui::ipanel()->SetParent(ingameToolsRoot, saveToolParent);
 
 			vgui::ipanel()->SetVisible(pVPanel, bSaveVisible);

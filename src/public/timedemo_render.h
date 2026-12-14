@@ -5,12 +5,13 @@
 #include "timedemo_physics.h"
 
 // Optional engine/client interface. Bump the version if the layout changes.
-#define TIMEDEMO_RENDER_VERSION "TimeDemoRender016"
+#define TIMEDEMO_RENDER_VERSION "TimeDemoRender017"
 
 enum TimeDemoPass
 {
 	TD_OTHER, TD_START, TD_WORLD_LIST, TD_WORLD, TD_ENTITY_LIST, TD_OPAQUE,
-	TD_TRANSLUCENT, TD_SHADOWS, TD_LIGHTMAPS, TD_EFFECTS, TD_VGUI_SIMULATE, TD_VGUI_PAINT, TD_SWAP, TD_END,
+	TD_TRANSLUCENT, TD_SHADOWS, TD_LIGHTMAPS, TD_EFFECTS, TD_VGUI_SIMULATE, TD_VGUI_PAINT,
+	TD_VGUI_UI, TD_VGUI_CLIENT, TD_VGUI_TOOLS, TD_SWAP, TD_END,
 	TD_READ, TD_ENTITIES, TD_MESSAGES, TD_PACKET_END, TD_PANELS, TD_SPECTATOR, TD_GLYPHS,
 	TD_PREDICTION, TD_BASELINE, TD_DECODE, TD_POSTDATA, TD_PVS, TD_NET_NOTIFY,
 	TD_COUNT
@@ -98,7 +99,7 @@ struct TimeDemoStart
 	char networkClass[64];
 	TimeDemoChanged peak;
 	TimeDemoPhysics internal;
-	double lock, interpolate, view, animations, changed, simulate, physics, bones, effects, particles, visible;
+	double lock, interpolate, view, animations, changed, think, simulate, physics, bones, effects, particles, visible;
 };
 
 // Nested work already charged to TD_READ, TD_DECODE or TD_PVS.

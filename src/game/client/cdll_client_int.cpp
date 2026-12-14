@@ -2164,12 +2164,15 @@ bool CHLClient::DispatchUserMessage( int msg_type, bf_read &msg_data )
 }
 
 
-void SimulateEntities()
+void SimulateEntities( TimeDemoStart *details )
 {
 	VPROF_BUDGET("Client SimulateEntities", VPROF_BUDGETGROUP_CLIENT_SIM);
 
 	// Service timer events (think functions).
-  	ClientThinkList()->PerformThinkFunctions();
+	const double begin = details ? Plat_FloatTime() : 0;
+	ClientThinkList()->PerformThinkFunctions();
+	if ( details )
+		details->think += Plat_FloatTime() - begin;
 
 	// TODO: make an ISimulateable interface so C_BaseNetworkables can simulate?
 	{
@@ -2418,7 +2421,7 @@ void OnRenderStart()
 	g_pColorCorrectionMgr->ResetColorCorrectionWeights();
 
 	// Simulate all the entities.
-	SimulateEntities();
+	SimulateEntities( details );
 	mark( &TimeDemoStart::simulate );
 	PhysicsSimulate();
 	mark( &TimeDemoStart::physics );

@@ -109,7 +109,10 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   columns are unchanged and follow the same run order.
   `vgui mean` and the slow frame UI lines split the existing `vgui` total
   into simulation and painting. Both exclude separately timed work such
-  as glyph misses and spectator panel updates.
+  as glyph misses and spectator panel updates. The paint breakdown times
+  traversal of the UI, client and tools roots. Other includes setup and
+  work outside these traversals. The simulation breakdown separates client
+  think processing from the entity loop and adjacent setup work.
 
   `client stages` separates packet reading, entity updates, user messages, packet
   completion, viewport panel refreshes and the CS spectator panel. The client peak
