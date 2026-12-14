@@ -821,7 +821,7 @@ void CMatSystemSurface::SetupPaintState( const PaintState_t &paintState )
 void CMatSystemSurface::PushMakeCurrent(VPANEL pPanel, bool useInSets)
 {
 	int inSets[4] = {0, 0, 0, 0};
-	int absExtents[4];
+	int absX, absY;
 	int clipRect[4];
 
 	if (useInSets)
@@ -829,12 +829,7 @@ void CMatSystemSurface::PushMakeCurrent(VPANEL pPanel, bool useInSets)
 		g_pVGuiPanel->GetInset(pPanel, inSets[0], inSets[1], inSets[2], inSets[3]);
 	}
 
-	g_pVGuiPanel->GetAbsPos(pPanel, absExtents[0], absExtents[1]);
-	int wide, tall;
-	g_pVGuiPanel->GetSize(pPanel, wide, tall);
-	absExtents[2] = absExtents[0] + wide;
-	absExtents[3] = absExtents[1] + tall;
-
+	g_pVGuiPanel->GetAbsPos(pPanel, absX, absY);
 	g_pVGuiPanel->GetClipRect(pPanel, clipRect[0], clipRect[1], clipRect[2], clipRect[3]);
 
 	int i = m_PaintStateStack.AddToTail();
@@ -842,8 +837,8 @@ void CMatSystemSurface::PushMakeCurrent(VPANEL pPanel, bool useInSets)
 	paintState.m_pPanel = pPanel;
 
 	// Determine corrected top left origin
-	paintState.m_iTranslateX = inSets[0] + absExtents[0] - m_pSurfaceExtents[0];	
-	paintState.m_iTranslateY = inSets[1] + absExtents[1] - m_pSurfaceExtents[1];
+	paintState.m_iTranslateX = inSets[0] + absX - m_pSurfaceExtents[0];
+	paintState.m_iTranslateY = inSets[1] + absY - m_pSurfaceExtents[1];
 
 	// Setup clipping rectangle for scissoring
 	paintState.m_iScissorLeft	= clipRect[0] - m_pSurfaceExtents[0];
