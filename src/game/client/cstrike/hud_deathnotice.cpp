@@ -35,9 +35,21 @@ static ConVar hud_deathnotice_time( "hud_deathnotice_time", "6", 0 );
 struct DeathNoticePlayer
 {
 	char		szName[MAX_PLAYER_NAME_LENGTH];
-	char		szClan[MAX_CLAN_TAG_LENGTH];
+	wchar_t		wszName[MAX_PLAYER_NAME_LENGTH];
+	wchar_t		wszClan[MAX_CLAN_TAG_LENGTH];
 	int			iEntIndex;
 	Color		color;
+
+	// Keep the original name for the console. Only the text is fixed
+	// for the lifetime of a notice, widths still depend on the HUD font.
+	void SetText( const char *name, const char *clan )
+	{
+		char szClan[MAX_CLAN_TAG_LENGTH];
+		Q_snprintf( szClan, sizeof( szClan ), "%s ", clan );
+		Q_strncpy( szName, name, sizeof( szName ) );
+		g_pVGuiLocalize->ConvertANSIToUnicode( szName, wszName, sizeof( wszName ) );
+		g_pVGuiLocalize->ConvertANSIToUnicode( szClan, wszClan, sizeof( wszClan ) );
+	}
 };
 
 // Contents of each entry in our list of death notices
@@ -235,19 +247,8 @@ void CHudDeathNotice::Paint()
 		if ( !icon )
 			continue;
 
-		wchar_t victim[ 256 ];
-		wchar_t killer[ 256 ];
-		wchar_t victimclan[ 256 ];
-		wchar_t killerclan[ 256 ];
-
-		g_pVGuiLocalize->ConvertANSIToUnicode( m_DeathNotices[i].Victim.szName, victim, sizeof( victim ) );
-		g_pVGuiLocalize->ConvertANSIToUnicode( m_DeathNotices[i].Killer.szName, killer, sizeof( killer ) );
-		g_pVGuiLocalize->ConvertANSIToUnicode( m_DeathNotices[i].Victim.szClan, victimclan, sizeof( victimclan ) );
-		g_pVGuiLocalize->ConvertANSIToUnicode( m_DeathNotices[i].Killer.szClan, killerclan, sizeof( killerclan ) );
-
-		// Get the local position for this notice
-		int victimNameLen = UTIL_ComputeStringWidth( m_hTextFont, victim );
-		int victimClanLen = UTIL_ComputeStringWidth( m_hTextFont, victimclan );
+		const DeathNoticePlayer &victim = m_DeathNotices[i].Victim;
+		const DeathNoticePlayer &killer = m_DeathNotices[i].Killer;
 		int y = yStart + (m_flLineHeight * i);
 
 		int iconWide;
@@ -269,8 +270,8 @@ void CHudDeathNotice::Paint()
 		if ( m_bRightJustify )
 		{
 			x =	GetWide();
-			x -= victimNameLen;
-			x -= victimClanLen;
+			x -= UTIL_ComputeStringWidth( m_hTextFont, victim.wszName );
+			x -= UTIL_ComputeStringWidth( m_hTextFont, victim.wszClan );
 			x -= iconWide;
 
 			if ( m_DeathNotices[i].bHeadshot )
@@ -278,8 +279,8 @@ void CHudDeathNotice::Paint()
 
 			if ( !m_DeathNotices[i].iSuicide )
 			{
-				x -= UTIL_ComputeStringWidth( m_hTextFont, killer );
-				x -= UTIL_ComputeStringWidth( m_hTextFont, killerclan );
+				x -= UTIL_ComputeStringWidth( m_hTextFont, killer.wszName );
+				x -= UTIL_ComputeStringWidth( m_hTextFont, killer.wszClan );
 			}
 
 			if (m_DeathNotices[i].iDominationImageId >= 0)
@@ -303,14 +304,14 @@ void CHudDeathNotice::Paint()
 			surface()->DrawSetTextColor( m_DeathNotices[i].Killer.color );
 			surface()->DrawSetTextPos( x, y );
 			surface()->DrawSetTextFont( m_hTextFont );
-			surface()->DrawUnicodeString( killerclan );
+			surface()->DrawUnicodeString( killer.wszClan );
 			surface()->DrawGetTextPos( x, y );
 
 			// Draw killer's name
 			surface()->DrawSetTextColor( m_DeathNotices[i].Killer.color );
 			surface()->DrawSetTextPos( x, y );
 			surface()->DrawSetTextFont( m_hTextFont );
-			surface()->DrawUnicodeString( killer );
+			surface()->DrawUnicodeString( killer.wszName );
 			surface()->DrawGetTextPos( x, y );
 		}
 
@@ -331,14 +332,14 @@ void CHudDeathNotice::Paint()
 		surface()->DrawSetTextColor( m_DeathNotices[i].Victim.color );
 		surface()->DrawSetTextPos( x, y );
 		surface()->DrawSetTextFont( m_hTextFont );	//reset the font, draw icon can change it
-		surface()->DrawUnicodeString( victimclan );
+		surface()->DrawUnicodeString( victim.wszClan );
 		surface()->DrawGetTextPos( x, y );
 
 		// Draw victims name
 		surface()->DrawSetTextColor( m_DeathNotices[i].Victim.color );
 		surface()->DrawSetTextPos( x, y );
 		surface()->DrawSetTextFont( m_hTextFont );	//reset the font, draw icon can change it
-		surface()->DrawUnicodeString( victim );
+		surface()->DrawUnicodeString( victim.wszName );
 	}
 
 	// Now retire any death notices that have expired
@@ -425,10 +426,8 @@ void CHudDeathNotice::FireGameEvent( IGameEvent *event )
 	deathMsg.Victim.iEntIndex = iVictim;
 	deathMsg.Killer.color = iKiller > 0 ? m_teamColors[g_PR->GetTeam(iKiller)] : COLOR_WHITE;
 	deathMsg.Victim.color = iVictim > 0 ? m_teamColors[g_PR->GetTeam(iVictim)] : COLOR_WHITE;
-	Q_snprintf( deathMsg.Killer.szClan, sizeof( deathMsg.Killer.szClan ), "%s ", killer_clan );
-	Q_snprintf( deathMsg.Victim.szClan, sizeof( deathMsg.Victim.szClan ), "%s ", victim_clan );
-	Q_strncpy( deathMsg.Killer.szName, killer_name, MAX_PLAYER_NAME_LENGTH );
-	Q_strncpy( deathMsg.Victim.szName, victim_name, MAX_PLAYER_NAME_LENGTH );
+	deathMsg.Killer.SetText( killer_name, killer_clan );
+	deathMsg.Victim.SetText( victim_name, victim_clan );
 	deathMsg.flDisplayTime = gpGlobals->curtime + hud_deathnotice_time.GetFloat();
 	deathMsg.iSuicide = ( !iKiller || iKiller == iVictim );
 	deathMsg.bHeadshot = headshot;
