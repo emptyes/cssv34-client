@@ -383,13 +383,17 @@ void IVP_Mindist_Manager::create_exact_mindists(IVP_Real_Object *pop0, IVP_Real_
     ivp_global_clustering_visualizer.shortrange.analyze_collision(pop0, search_radius_1, pop1, search_radius_0);
 #endif
 
+    // Only the old pairs enter the hash. On the first visit all pairs
+    // are new and stay in new_collisions until the traversal is over.
+    const int old_pairs = mindists->len();
+    if (!old_pairs && (!ledges0.len() || !ledges1.len()))
+        return;
+
     short a_buffer[1024];
-    int buffer_size = 1024;
-    
-    { // optimize buffersize in order to reduce memory fills at diff_hash
-	int ref_size = ledges0.len() * ledges1.len() + mindists->len()+ 1;
-	ref_size <<= 1;
-	while ( buffer_size > ref_size) buffer_size >>= 1;
+    int buffer_size = old_pairs ? 1024 : 2;
+    if (old_pairs) {
+        const size_t ref_size = (size_t)ledges0.len() * ledges1.len() + old_pairs + 1;
+        while ( (size_t)(buffer_size >> 1) > ref_size ) buffer_size >>= 1;
     }
 
     // convert old list into hash
@@ -405,7 +409,7 @@ void IVP_Mindist_Manager::create_exact_mindists(IVP_Real_Object *pop0, IVP_Real_
 	    const IVP_Compact_Ledge *l1 = ledges1.element_at(j);
 	    key.ledge[1] = l1; key.object[1] = pop1;
 	    
-	    if ( diff_hash.check_element( &key, NULL )){
+	    if ( old_pairs && diff_hash.check_element( &key, NULL )){
 		continue;
 	    }
 	    
