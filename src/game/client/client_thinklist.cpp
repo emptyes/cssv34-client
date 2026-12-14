@@ -250,19 +250,20 @@ void CClientThinkList::AddEntityToFrameThinkList( ThinkEntry_t *pEntry, bool bAl
 	if ( pEntity )
 	{
 		C_BaseEntity *pParent = pEntity->GetMoveParent();
-		if ( pParent && (pParent->GetThinkHandle() != INVALID_THINK_HANDLE) )
+		if ( pParent )
 		{
-			ThinkEntry_t *pParentEntry = GetThinkEntry( pParent->GetThinkHandle() );
-			AddEntityToFrameThinkList( pParentEntry, true, nCount, ppFrameThinkList );
+			ClientThinkHandle_t hParent = pParent->GetThinkHandle();
+			if ( hParent != INVALID_THINK_HANDLE )
+				AddEntityToFrameThinkList( GetThinkEntry( hParent ), true, nCount, ppFrameThinkList );
 		}
 	}
 
-	if ( !bThinkThisInterval )
-		return;
-
-	// Add the entry into the list
+	// No ClientThink runs until the list is complete. Once the parent
+	// chain has been visited, siblings can skip it even if this entry
+	// isn't due. A non-due entry skipped before the walk stays unmarked.
 	pEntry->m_nIterEnum = m_nIterEnum;
-	ppFrameThinkList[nCount++] = pEntry;
+	if ( bThinkThisInterval )
+		ppFrameThinkList[nCount++] = pEntry;
 }
 
 
