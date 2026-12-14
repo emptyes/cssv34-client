@@ -220,13 +220,11 @@ int CCollisionEvent::ShouldCollide_2( IPhysicsObject *pObj0, IPhysicsObject *pOb
 	if ( !pEntity0 || !pEntity1 )
 		return 1;
 
-	unsigned short gameFlags0 = pObj0->GetGameFlags();
-	unsigned short gameFlags1 = pObj1->GetGameFlags();
-
 	if ( pEntity0 == pEntity1 )
 	{
-		// allow all-or-nothing per-entity disable
-		if ( (gameFlags0 | gameFlags1) & FVPHYSICS_NO_SELF_COLLISIONS )
+		// Only read the flags here for self collisions. Other pairs may
+		// already be excluded by collision groups.
+		if ( (pObj0->GetGameFlags() | pObj1->GetGameFlags()) & FVPHYSICS_NO_SELF_COLLISIONS )
 			return 0;
 
 		IPhysicsCollisionSet *pSet = physics->FindCollisionSet( pEntity0->GetModelIndex() );
@@ -243,11 +241,10 @@ int CCollisionEvent::ShouldCollide_2( IPhysicsObject *pObj0, IPhysicsObject *pOb
 			return 0;
 	}
 
-	if ( (pObj0->GetGameFlags() & FVPHYSICS_PART_OF_RAGDOLL) && (pObj1->GetGameFlags() & FVPHYSICS_PART_OF_RAGDOLL) )
-	{
-		if ( !cl_ragdoll_collide.GetBool() )
-			return 0;
-	}
+	if ( !cl_ragdoll_collide.GetBool() &&
+		(pObj0->GetGameFlags() & FVPHYSICS_PART_OF_RAGDOLL) &&
+		(pObj1->GetGameFlags() & FVPHYSICS_PART_OF_RAGDOLL) )
+		return 0;
 
 	// check contents
 	if ( !(pObj0->GetContents() & pEntity1->PhysicsSolidMaskForEntity()) || !(pObj1->GetContents() & pEntity0->PhysicsSolidMaskForEntity()) )

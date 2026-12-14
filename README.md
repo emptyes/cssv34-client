@@ -173,7 +173,10 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   updates, PSI callbacks and wheel distances. Queue and listener counts are
   summed over steps. IVP wake splits top-level core activations during queued
   wakeups into initialization, contact growth and event delivery. IVP init
-  times the nearby collision searches within initialization. Nested work
+  times the nearby collision searches within initialization. IVP search
+  splits tree and hull updates from filtering and matching. Remaining time
+  includes pair removal and delegation. New pairs count candidates submitted
+  to the delegators, which may decline to create a collision. Nested work
   stays in the triggering stage. These times overlap the parent measurements.
   Use matching engine, client, vphysics, materialsystem and vguimatsurface binaries.
 

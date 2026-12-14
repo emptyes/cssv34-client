@@ -588,7 +588,12 @@ void IVP_OV_Tree_Manager::expand_tree(const IVP_OV_Node *new_node)
 void IVP_OV_Tree_Manager::collect_subbox_collision_partners(const IVP_OV_Element *elem, const IVP_OV_Node *node)
 {
     {
-	for (int i=node->elements.len()-1;i>=0; i--) {		// check real distance of spheres
+	// insert_ov_element appends the query sphere before the walk.
+	// Skip that tail only in its own node, preserving all other indices.
+	int count = node->elements.len();
+	if (node == elem->node && count && node->elements.element_at(count-1) == elem)
+	    --count;
+	for (int i=count-1;i>=0; i--) {
 	    IVP_OV_Element *el = node->elements.element_at(i);
 	    IVP_DOUBLE qdist = el->center.quad_distance_to(&elem->center);
 
@@ -609,7 +614,10 @@ void IVP_OV_Tree_Manager::collect_subbox_collision_partners(const IVP_OV_Element
 void IVP_OV_Tree_Manager::collect_collision_partners(const IVP_OV_Element *elem, const IVP_OV_Node *masternode, const IVP_OV_Node *new_node)
 {
     { // insert all element of higher levels 
-	for (int i=masternode->elements.len()-1;i>=0; i--) {
+	int count = masternode->elements.len();
+	if (masternode == new_node && count && masternode->elements.element_at(count-1) == elem)
+	    --count;
+	for (int i=count-1;i>=0; i--) {
 		IVP_OV_Element *el = masternode->elements.element_at(i);
 		IVP_DOUBLE qdist = el->center.quad_distance_to(&elem->center);
 
@@ -757,9 +765,6 @@ IVP_DOUBLE IVP_OV_Tree_Manager::insert_ov_element(IVP_OV_Element *element,
     
 	// search for colliding objects and insert them into the supplied list
 	collect_collision_partners(element, this->root, new_node);
-
-	// remove new element again from list (as we do not want our element to collide with itself :)
-	//this->collision_partners->remove_allow_resort(element);  checks after are just faster than scanning this whole vector
     }
     
     // DONE...    

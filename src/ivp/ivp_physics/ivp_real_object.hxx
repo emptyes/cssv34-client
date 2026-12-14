@@ -150,7 +150,7 @@ protected:
     friend class IVP_Calc_Next_PSI_Solver;
     void update_exact_mindist_events_of_object();
     void revive_nearest_objects_grow_fs();
-    void get_all_near_mindists();
+    void get_all_near_mindists(const struct TimeDemoPhysicsClock *profile = nullptr);
     void recalc_exact_mindists_of_object();
     void recalc_invalid_mindists_of_object();
   

@@ -456,7 +456,7 @@ public:
     static void insert_lazy_hull_mindist(IVP_Mindist *md, IVP_HTIME hull_time0, IVP_HTIME hull_time1);
     static void insert_lazy_hull_mindist(IVP_Mindist *md, IVP_HTIME hull_time);
 
-    void recheck_ov_element(IVP_Real_Object *object);	// recheck the ov_tree
+    void recheck_ov_element(IVP_Real_Object *object, const struct TimeDemoPhysicsClock *profile = nullptr);	// recheck the ov_tree
 
 
 	void recalc_exact_mindist( IVP_Mindist *mdist);

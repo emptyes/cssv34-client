@@ -3,6 +3,7 @@
 // IVP_EXPORT_PRIVATE
 
 #include <ivp_physics.hxx>
+#include "../../public/timedemo_physics.h"
 #include <ivp_performancecounter.hxx>
 
 #ifndef WIN32
@@ -649,7 +650,7 @@ public:
     IVP_Vector_of_Objects_128(): IVP_U_Vector<IVP_Real_Object>( (void **)&elem_buffer[0],128 ){;};
 };
 
-void IVP_Mindist_Manager::recheck_ov_element(IVP_Real_Object *object){
+void IVP_Mindist_Manager::recheck_ov_element(IVP_Real_Object *object, const TimeDemoPhysicsClock *profile){
 
     IVP_Vector_of_OV_Elements_128 colliding_elements; // for recheck_ov_element
 
@@ -674,6 +675,7 @@ void IVP_Mindist_Manager::recheck_ov_element(IVP_Real_Object *object){
 	return;
     }
 #endif
+    const double treeStart = profile ? profile->now() : 0;
     environment->ov_tree_manager->remove_ov_element( elem);
 
     environment->get_statistic_manager()->range_world_exceeded++;
@@ -709,6 +711,14 @@ void IVP_Mindist_Manager::recheck_ov_element(IVP_Real_Object *object){
 	IVP_DOUBLE real_hull_time =   P_DOUBLE_EPS;	// recheck as soon as possible because it's not checked now
 	elem->add_to_hull_manager( hm, real_hull_time );	    // insert into event queue
 	return;			// thats it, IVP_Universe_Manager can only add objects which do not have collision candidates except object
+    }
+
+    // Only the explicit top-level wake search has a profile. Nested
+    // searches stay charged to the stage that initiated them.
+    const double pairsStart = profile ? profile->now() : 0;
+    if (profile) {
+        profile->target->wakeTree += pairsStart - treeStart;
+        profile->target->wakeCandidates += colliding_elements.len();
     }
 
     // The tree and hull event must be updated even for isolated objects.
@@ -756,12 +766,17 @@ void IVP_Mindist_Manager::recheck_ov_element(IVP_Real_Object *object){
 	    continue;
 	
 	if (coll_filter->check_objects_for_collision_detection(obj0,obj1) == IVP_FALSE) continue;
-	// search for existing
-	if ( diff_hash.check_element( obj1, obj0 )){
+	// The tree visits each object once. After the last old pair has
+	// matched, remaining candidates cannot be in the old set.
+	if ( diff_hash.n_found_objects < old_count && diff_hash.check_element( obj1, obj0 )){
 	    continue;
 	}
 	new_objects.add(obj1);
       }
+    }
+    if (profile) {
+        profile->target->wakeFilter += profile->now() - pairsStart;
+        profile->target->wakeNewPairs += new_objects.len();
     }
     { // delete unused collisions
 	for ( int x = elem->collision_fvector.len()-1; x >= diff_hash.n_found_objects; x--){

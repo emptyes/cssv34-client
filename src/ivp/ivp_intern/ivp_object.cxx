@@ -583,11 +583,11 @@ void IVP_Real_Object::recalc_exact_mindists_of_object() {
     }
 }
 
-void IVP_Real_Object::get_all_near_mindists() {
+void IVP_Real_Object::get_all_near_mindists(const TimeDemoPhysicsClock *profile) {
     IVP_Movement_Type temp_movement= (IVP_Movement_Type)physical_core->movement_state;
     
     physical_core->movement_state=IVP_MT_GET_MINDIST;
-    physical_core->environment->get_mindist_manager()->recheck_ov_element(this);
+    physical_core->environment->get_mindist_manager()->recheck_ov_element(this, profile);
     
     this->physical_core->movement_state=temp_movement;
 }

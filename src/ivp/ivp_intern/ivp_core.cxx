@@ -747,7 +747,7 @@ void IVP_Core::init_core_for_simulation(const TimeDemoPhysicsClock *profile){
         if (!r_obj->get_ov_element())
             continue;
         const double start = profile ? profile->now() : 0;
-        r_obj->get_all_near_mindists();
+        r_obj->get_all_near_mindists(profile);
         if (profile) {
             profile->target->wakeSearch += profile->now() - start;
             ++profile->target->wakeSearches;
