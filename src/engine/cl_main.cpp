@@ -570,6 +570,7 @@ void CL_ReadPackets ( bool bFinalTick )
 //-----------------------------------------------------------------------------
 void CL_ClearState ( void )
 {
+	g_bFrameLatency = false;
 	// clear out the current whitelist
 	IFileList *pFilesToReload = NULL;
 	CL_HandlePureServerWhitelist( NULL, pFilesToReload );
@@ -2031,6 +2032,114 @@ void CL_DecayLights (void)
 }
 
 
+// Main thread only. Associate the last client input callback with its own
+// queued frame, not the next host frame which joins the render job.
+bool g_bFrameLatency = false;
+
+static struct FrameLatency_t
+{
+	TimeDemoMaterial *timer;
+	int frame, submitted, samples, over4ms;
+	double begin, input, pending, toPresent, api, peak, peakAPI;
+} s_FrameLatency;
+
+static void CL_FinishFrameLatency()
+{
+	g_bFrameLatency = false;
+	const FrameLatency_t &s = s_FrameLatency;
+	if ( !s.samples )
+	{
+		Msg( "Frame latency: no matched input and single Present jobs. Requires queued rendering.\n" );
+		return;
+	}
+
+	const double scale = 1000.0 / s.samples;
+	Msg( "Frame latency (ms): %d matched, %d skipped, last input callback to Present %.3f, API %.3f, total mean %.3f, over 4 ms %d\n",
+		s.samples, s.submitted - 1 - s.samples, s.toPresent * scale, s.api * scale,
+		(s.toPresent + s.api) * scale, s.over4ms );
+	Msg( "Peak %.3f ms (before Present %.3f, API %.3f). CPU timestamps only, excludes device and display latency.\n",
+		s.peak * 1000, (s.peak - s.peakAPI) * 1000, s.peakAPI * 1000 );
+}
+
+CON_COMMAND_F( cl_frame_latency, "Measure 10000 live frames after 2 seconds. Run again to stop.", FCVAR_DONTRECORD )
+{
+	if ( g_bFrameLatency )
+	{
+		CL_FinishFrameLatency();
+		return;
+	}
+	if ( !cl.IsActive() || demoplayer->IsPlayingBack() )
+	{
+		Msg( "Frame latency: join a game outside demo playback first.\n" );
+		return;
+	}
+
+	s_FrameLatency = {};
+	s_FrameLatency.timer = static_cast<TimeDemoMaterial *>( materials->QueryInterface( TIMEDEMO_MATERIAL_VERSION ) );
+	if ( !s_FrameLatency.timer )
+	{
+		Msg( "Frame latency: material timing unavailable.\n" );
+		return;
+	}
+	Msg( "Frame latency: close the console. Sampling starts in 2 seconds.\n" );
+	s_FrameLatency.begin = Plat_FloatTime() + 2.0;
+	s_FrameLatency.frame = -1;
+	g_bFrameLatency = true;
+}
+
+static void CL_MarkFrameInput()
+{
+	s_FrameLatency.frame = host_framecount;
+	s_FrameLatency.input = Plat_FloatTime();
+}
+
+void CL_EndLatencyFrame()
+{
+	FrameLatency_t &s = s_FrameLatency;
+	if ( !cl.IsActive() || demoplayer->IsPlayingBack() )
+	{
+		g_bFrameLatency = false;
+		materials->EndFrame();
+		return;
+	}
+	if ( Plat_FloatTime() < s.begin )
+	{
+		materials->EndFrame();
+		return;
+	}
+
+	// Live jobs use negative tags below -1 (the missing demo tick).
+	// The first result may belong to a previous capture. Discard it.
+	TimeDemoMaterial &m = *s.timer;
+	m = {};
+	m.packetTick = -2 - s.submitted;
+	m.active = true;
+	materials->EndFrame();
+	m.active = false;
+
+	const TimeDemoPresent &p = m.previous.stages;
+	if ( s.pending > 0 && m.hasPrevious && m.previous.packetTick == -1 - s.submitted &&
+		p.calls == 1 && p.apiStart >= s.pending && p.apiEnd > p.apiStart )
+	{
+		const double elapsed = p.apiEnd - s.pending;
+		++s.samples;
+		s.toPresent += p.apiStart - s.pending;
+		s.api += p.apiEnd - p.apiStart;
+		if ( elapsed > 0.004 )
+			++s.over4ms;
+		if ( elapsed > s.peak )
+		{
+			s.peak = elapsed;
+			s.peakAPI = p.apiEnd - p.apiStart;
+		}
+	}
+
+	s.pending = s.frame == host_framecount && s.input >= s.begin && !cl.IsPaused() ? s.input : 0;
+	s.frame = -1;
+	if ( ++s.submitted == 10001 )
+		CL_FinishFrameLatency();
+}
+
 void CL_ExtraMouseUpdate( float frametime )
 {
 	// Not ready for commands yet.
@@ -2050,6 +2159,8 @@ void CL_ExtraMouseUpdate( float frametime )
 #endif
 
 	// Have client .dll create and store usercmd structure
+	if ( g_bFrameLatency )
+		CL_MarkFrameInput();
 	g_ClientDLL->ExtraMouseSample( frametime, !cl.m_bPaused );
 }
 
@@ -2154,6 +2265,8 @@ void CL_Move(float accumulated_extra_samples, bool bFinalTick )
 		int nextcommandnr = cl.lastoutgoingcommand + cl.chokedcommands + 1;
 
 		// Have client .dll create and store usercmd structure
+		if ( g_bFrameLatency )
+			CL_MarkFrameInput();
 		g_ClientDLL->CreateMove( 
 			nextcommandnr, 
 			host_state.interval_per_tick - accumulated_extra_samples,

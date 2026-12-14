@@ -329,6 +329,8 @@ void SCR_UpdateScreen( void )
 		CTimeDemoPass timing( &g_TimeDemoRender, TD_END );
 		if ( g_TimeDemoRender.active )
 			ToClientDemoPlayer( demoplayer )->EndMaterialFrame();
+		else if ( g_bFrameLatency )
+			CL_EndLatencyFrame();
 		else
 			materials->EndFrame();
 	}

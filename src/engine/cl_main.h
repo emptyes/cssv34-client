@@ -158,6 +158,8 @@ void CL_RegisterResources ( void );
 // cl_input
 //
 void CL_Move( float accumulated_extra_samples, bool bFinalTick );
+extern bool g_bFrameLatency;
+void CL_EndLatencyFrame();
 void CL_ExtraMouseUpdate( float remainder );
 
 void CL_ClearState (void);
