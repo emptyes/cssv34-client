@@ -178,7 +178,20 @@ void C_PhysPropClientside::HitSurface( C_BaseEntity *pOther )
 
 // Owned copy of the BSP definitions only. The engine can discard the source
 // string after level init. Always recreate the actual objects in map order.
+enum class ClientPropType { Unknown, Physics, Zone };
+struct ClientPropBlock
+{
+	int offset;
+	ClientPropType type;
+};
 static CUtlVector<char> s_PropDefinitions;
+static CUtlVector<ClientPropBlock> s_PropBlocks;
+
+static void ClearPropDefinitions()
+{
+	s_PropBlocks.Purge();
+	s_PropDefinitions.Purge();
+}
 
 // Preserve creation order without shifting every surviving pointer on each release.
 static void ReleaseClientProps()
@@ -198,19 +211,27 @@ static void ReleaseClientProps()
 void C_PhysPropClientside::DestroyAll()
 {
 	ReleaseClientProps();
-	s_PropDefinitions.Purge();
+	ClearPropDefinitions();
 }
 
 void C_PhysPropClientside::RecreateAll()
 {
 	ReleaseClientProps();
 	if ( engine->IsInEditMode() )
-		s_PropDefinitions.Purge();
+		ClearPropDefinitions();
 
 	if ( cl_phys_props_enable.GetInt() )
 	{
 		if ( s_PropDefinitions.Count() )
-			ParseAllEntities( s_PropDefinitions.Base(), false );
+		{
+			// Replay keyvalues with current settings, including failed spawns.
+			// Offsets survive relocation of the owned definition buffer.
+			for ( int i = 0; i < s_PropBlocks.Count(); ++i )
+			{
+				ClientPropBlock block = s_PropBlocks[i];
+				ParseEntity( s_PropDefinitions.Base() + block.offset, block.type );
+			}
+		}
 		else
 			ParseAllEntities( engine->GetMapEntitiesString(), !engine->IsInEditMode() );
 		InitializePropRespawnZones();
@@ -618,22 +639,24 @@ void C_PhysPropClientside::ImpactTrace( trace_t *pTrace, int iDamageType, const 
 	OnTakeDamage( iDamage );
 }
 
-const char *C_PhysPropClientside::ParseEntity( const char *pEntData, bool &relevant )
+const char *C_PhysPropClientside::ParseEntity( const char *pEntData, ClientPropType &type )
 {
 	CEntityMapData entData( (char*)pEntData );
-	char className[MAPKEY_MAXLENGTH];
-	
 	MDLCACHE_CRITICAL_SECTION();
 
-	if (!entData.ExtractValue("classname", className))
+	if ( type == ClientPropType::Unknown )
 	{
-		Error( "classname missing from entity!\n" );
+		char className[MAPKEY_MAXLENGTH];
+		if ( !entData.ExtractValue( "classname", className ) )
+			Error( "classname missing from entity!\n" );
+
+		if ( !Q_strcmp( className, "prop_physics_multiplayer" ) )
+			type = ClientPropType::Physics;
+		else if ( !Q_strcmp( className, "func_proprrespawnzone" ) )
+			type = ClientPropType::Zone;
 	}
 
-	const bool prop = !Q_strcmp( className, "prop_physics_multiplayer" );
-	const bool zone = !Q_strcmp( className, "func_proprrespawnzone" );
-	relevant = prop || zone; // Retry even if creation fails this round.
-	if ( prop )
+	if ( type == ClientPropType::Physics )
 	{
 		// always force clientside entitis placed in maps
 		C_PhysPropClientside *pEntity = C_PhysPropClientside::CreateNew( true ); 
@@ -649,7 +672,7 @@ const char *C_PhysPropClientside::ParseEntity( const char *pEntData, bool &relev
 		}
 	}
 
-	if ( zone )
+	if ( type == ClientPropType::Zone )
 	{
 		C_FuncPhysicsRespawnZone *pEntity = new C_FuncPhysicsRespawnZone();
 
@@ -688,10 +711,10 @@ const char *C_PhysPropClientside::ParseEntity( const char *pEntData, bool &relev
 void C_PhysPropClientside::ParseAllEntities( const char *pMapData, bool cache )
 {
 	CUtlVector<char> definitions;
+	CUtlVector<ClientPropBlock> blocks;
 	char token[MAPKEY_MAXLENGTH];
 	while ( pMapData )
 	{
-		const char *begin = pMapData;
 		pMapData = MapEntity_ParseToken( pMapData, token );
 		if ( !pMapData )
 			break;
@@ -702,19 +725,26 @@ void C_PhysPropClientside::ParseAllEntities( const char *pMapData, bool cache )
 			return;
 		}
 
-		bool relevant = false;
-		const char *tail = ParseEntity( pMapData, relevant );
+		const char *begin = pMapData;
+		ClientPropType type = ClientPropType::Unknown;
+		const char *tail = ParseEntity( pMapData, type );
 		pMapData = MapEntity_SkipToNextEntity( tail, token );
 		if ( !pMapData )
 			return;
 
-		if ( cache && relevant )
+		if ( cache && type != ClientPropType::Unknown )
 		{
-			// Limit persistent memory on custom maps. Fall back to the full parse.
-			if ( pMapData - begin > 1024 * 1024 - definitions.Count() )
+			// Count the index and terminator against the same 1 MiB budget.
+			const int remaining = 1024 * 1024 - 1 - definitions.Count()
+				- ( blocks.Count() + 1 ) * int( sizeof( ClientPropBlock ) );
+			if ( pMapData - begin > remaining )
 				cache = false;
 			else
+			{
+				const ClientPropBlock block = { definitions.Count(), type };
+				blocks.AddToTail( block );
 				definitions.AddMultipleToTail( int( pMapData - begin ), begin );
+			}
 		}
 	}
 
@@ -722,6 +752,7 @@ void C_PhysPropClientside::ParseAllEntities( const char *pMapData, bool cache )
 	{
 		definitions.AddToTail( '\0' );
 		s_PropDefinitions.Swap( definitions );
+		s_PropBlocks.Swap( blocks );
 	}
 }
 

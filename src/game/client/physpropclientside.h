@@ -14,6 +14,7 @@
 #include "props_shared.h"
 
 class C_FuncPhysicsRespawnZone;
+enum class ClientPropType;
 
 class C_PhysPropClientside : public C_BreakableProp, public IBreakableWithPropData, public IMultiplayerPhysics
 {
@@ -93,7 +94,7 @@ public:
 protected:
 	
 	static void ParseAllEntities( const char *pMapData, bool cache );
-	static const char *ParseEntity( const char *pEntData, bool &relevant );
+	static const char *ParseEntity( const char *pEntData, ClientPropType &type );
 	static void InitializePropRespawnZones(void);
 		
 public:
