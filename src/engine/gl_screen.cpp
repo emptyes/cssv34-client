@@ -264,7 +264,7 @@ void SCR_UpdateScreen( void )
 	materials->BeginFrame( host_frametime );
 	{
 		tmZone( TELEMETRY_LEVEL0, TMZF_NONE, "EngineVGui_Simulate" );
-		CTimeDemoPass timing( &g_TimeDemoRender, TD_VGUI );
+		CTimeDemoPass timing( &g_TimeDemoRender, TD_VGUI_SIMULATE );
 		EngineVGui()->Simulate();
 	}
 

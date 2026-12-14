@@ -1910,7 +1910,8 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 					h.world += t[TD_WORLD] + t[TD_WORLD_LIST];
 					h.opaque += t[TD_OPAQUE];
 					h.translucent += t[TD_TRANSLUCENT];
-					h.ui += t[TD_VGUI];
+					h.uiSimulate += t[TD_VGUI_SIMULATE];
+					h.uiPaint += t[TD_VGUI_PAINT];
 					h.end += t[TD_END];
 					h.wait += m_MaterialFrame.wait;
 				}
@@ -2267,8 +2268,11 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 		report( "    host mean (us): %d frames, wall %.2f, render %.2f, client %.2f, cl_dll %.2f, sound %.2f\n",
 			h.count, h.wall*us, h.render*us, h.client*us, h.clientDLL*us, h.sound*us );
 		if ( m_bDetailedTimeDemo )
+		{
 			report( "    render mean (us): start %.2f, world+list %.2f, opaque %.2f, translucent %.2f, vgui %.2f, end %.2f (wait %.2f)\n",
-				h.start*us, h.world*us, h.opaque*us, h.translucent*us, h.ui*us, h.end*us, h.wait*us );
+				h.start*us, h.world*us, h.opaque*us, h.translucent*us, (h.uiSimulate + h.uiPaint)*us, h.end*us, h.wait*us );
+			report( "    vgui mean (us): simulate %.2f, paint %.2f\n", h.uiSimulate*us, h.uiPaint*us );
+		}
 		if ( m_bDetailedTimeDemo && g_TimeDemoRender.hasClient )
 			report( "    start mean (us): lock %.2f, interpolate %.2f, view %.2f, animations %.2f, changed %.2f, simulate %.2f, physics %.2f, bones %.2f, effects %.2f, particles %.2f, visible %.2f\n",
 				h.lock*us, h.interpolate*us, h.view*us, h.animations*us, h.changed*us, h.simulate*us,
@@ -2407,13 +2411,13 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 			const double *t = f.passes.seconds;
 			if ( g_TimeDemoRender.hasSurface )
 				report( "    glyph misses (ms): client %.3f, render %.3f\n", c[TD_GLYPHS]*1000, t[TD_GLYPHS]*1000 );
-			if ( t[TD_PANELS] || t[TD_SPECTATOR] )
-				report( "    render UI (ms): panels %.3f, spectator %.3f\n", t[TD_PANELS]*1000, t[TD_SPECTATOR]*1000 );
+			report( "    render UI (ms): simulate %.3f, paint %.3f, panels %.3f, spectator %.3f\n",
+				t[TD_VGUI_SIMULATE]*1000, t[TD_VGUI_PAINT]*1000, t[TD_PANELS]*1000, t[TD_SPECTATOR]*1000 );
 			report( "    dem_tick %d: start %.3f, world_list %.3f, world %.3f, entity_list %.3f, opaque %.3f, translucent %.3f\n",
 				f.packetTick, t[TD_START]*1000, t[TD_WORLD_LIST]*1000, t[TD_WORLD]*1000, t[TD_ENTITY_LIST]*1000,
 				t[TD_OPAQUE]*1000, t[TD_TRANSLUCENT]*1000 );
 			report( "    shadows %.3f, lightmaps %.3f, effects %.3f, vgui %.3f, swap %.3f, end %.3f, other %.3f\n",
-				t[TD_SHADOWS]*1000, t[TD_LIGHTMAPS]*1000, t[TD_EFFECTS]*1000, t[TD_VGUI]*1000,
+				t[TD_SHADOWS]*1000, t[TD_LIGHTMAPS]*1000, t[TD_EFFECTS]*1000, (t[TD_VGUI_SIMULATE] + t[TD_VGUI_PAINT])*1000,
 				t[TD_SWAP]*1000, t[TD_END]*1000, t[TD_OTHER]*1000 );
 			const TimeDemoMaterial &m = f.material;
 			if ( m.measured )

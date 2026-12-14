@@ -107,6 +107,9 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   mode and reports means in microseconds over complete frames. Queue means
   cover jobs with a Present call and overlap the host measurements. CSV
   columns are unchanged and follow the same run order.
+  `vgui mean` and the slow frame UI lines split the existing `vgui` total
+  into simulation and painting. Both exclude separately timed work such
+  as glyph misses and spectator panel updates.
 
   `client stages` separates packet reading, entity updates, user messages, packet
   completion, viewport panel refreshes and the CS spectator panel. The client peak

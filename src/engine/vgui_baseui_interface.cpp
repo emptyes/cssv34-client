@@ -1835,7 +1835,7 @@ void CEngineVGui::BackwardCompatibility_Paint()
 //-----------------------------------------------------------------------------
 void CEngineVGui::Paint( PaintMode_t mode )
 {
-	CTimeDemoPass timing( &g_TimeDemoRender, TD_VGUI );
+	CTimeDemoPass timing( &g_TimeDemoRender, TD_VGUI_PAINT );
 	VPROF_BUDGET( "CEngineVGui::Paint", VPROF_BUDGETGROUP_OTHER_VGUI );
 
 	g_ClientDLL->DrawUI();
