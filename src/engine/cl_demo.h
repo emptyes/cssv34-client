@@ -173,6 +173,8 @@ public:
 		} stalls[12];
 		TimeDemoPresent peakDevice;
 		int jobs, over4ms, peakTick;
+		int intervals, longIntervals, intervalFrame, intervalTick;
+		double intervalSum, peakInterval, peakGap, peakAPI;
 		int lastSingleFrame;
 		double lastSingleEnd, lastSingleAPI;
 		double peak, stallWaitOverlap, stallGlyphOverlap;

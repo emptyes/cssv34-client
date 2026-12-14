@@ -1998,6 +1998,27 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 				m_HostTotals.api += job.stages.api;
 				const bool slow = job.stages.api > 0.004;
 				const bool single = job.stages.calls == 1 && job.stages.apiEnd > job.stages.apiStart;
+				// Return-to-return on the render thread, not display refresh time.
+				// A missed job or a queue with multiple swaps breaks the chain.
+				auto &stats = m_PresentStats;
+				const bool consecutive = single && stats.lastSingleFrame > 0 &&
+					stats.lastSingleFrame == frame - 1 && job.stages.apiStart >= stats.lastSingleEnd;
+				if ( consecutive )
+				{
+					const double interval = job.stages.apiEnd - stats.lastSingleEnd;
+					++stats.intervals;
+					stats.intervalSum += interval;
+					if ( interval > 0.004 )
+						++stats.longIntervals;
+					if ( interval > stats.peakInterval )
+					{
+						stats.peakInterval = interval;
+						stats.intervalFrame = frame;
+						stats.intervalTick = job.packetTick;
+						stats.peakGap = job.stages.apiStart - stats.lastSingleEnd;
+						stats.peakAPI = job.stages.apiEnd - job.stages.apiStart;
+					}
+				}
 				// Cycles describe only the longest call, API time sums the job.
 				if ( job.stages.calls == 1 && job.stages.apiCycles )
 				{
@@ -2024,10 +2045,7 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 							waitOverlap, job.dispatch, job.execute,
 							g.lockEnd - g.lockStart, glyphOverlap, job.stages.calls, job.stages.apiCycles,
 							m_PresentStats.latest, 0, 0 };
-						// Only consecutive single-call jobs have unambiguous endpoints.
-						if ( single && m_PresentStats.lastSingleFrame > 0 &&
-							m_PresentStats.lastSingleFrame == frame - 1 &&
-							job.stages.apiStart >= m_PresentStats.lastSingleEnd )
+						if ( consecutive )
 						{
 							stall.previousAPI = m_PresentStats.lastSingleAPI;
 							stall.gap = job.stages.apiStart - m_PresentStats.lastSingleEnd;
@@ -2349,6 +2367,13 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 					report( "    single Present %s: %d samples, mean %.3f ms, %.3f million render thread cycles\n",
 						group, s.count, s.api * 1000 / s.count, s.cycles / 1e6 / s.count );
 			};
+			const auto &pace = m_PresentStats;
+			if ( pace.intervals )
+			{
+				report( "    Present returns (ms): %d intervals, mean %.3f, over 4 ms %d, peak %.3f (gap %.3f, API %.3f), host frame %d, job dem_tick %d\n",
+					pace.intervals, pace.intervalSum*1000 / pace.intervals, pace.longIntervals,
+					pace.peakInterval*1000, pace.peakGap*1000, pace.peakAPI*1000, pace.intervalFrame, pace.intervalTick );
+			}
 			reportCycles( "<=4 ms", m_PresentStats.normal );
 			reportCycles( ">4 ms", m_PresentStats.slow );
 			if ( m_PresentStats.over4ms )
