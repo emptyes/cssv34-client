@@ -124,7 +124,10 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   local soundscape changes and CS ragdoll creation. `physics` separates the
   simulation step, active object synchronization, buffered collision events
   and impact sounds. `ragdolls` counts parts and times disabling collisions
-  and tearing down the physics objects during packet decoding.
+  and tearing down the physics objects during packet decoding. The first
+  12 frames with a timed round_start also have a compact summary. Release
+  and ragdoll measurements cover the same host frame as the event and can
+  include work outside the callback.
   The post peak includes MDLCache acquisition and callbacks. Model validation
   and animation are subsets of callback time. Observer changes count local
   mode transitions. Glyph details show the slowest raster and first code point
@@ -148,7 +151,10 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   The HUD precache line identifies the proportional font handles at level load.
   On Windows, stalls include CPU cycles charged to the render thread around
   the longest Present call when available. They exclude descheduled time and
-  cannot establish GPU time or the cause of a stall.
+  cannot establish GPU time or the cause of a stall. Mean cycles and API
+  time compare single-call jobs with valid cycle samples on either side of
+  4 ms. Separate host wait and glyph lock overlap totals cover all stalled
+  jobs, including those beyond the 12 detailed samples.
   The device line records the swap effect,
   buffer count, presentation interval and windowed mode at peak API time.
   VPhysics reports cleanup, sleep processing, simulation and friction. IVP

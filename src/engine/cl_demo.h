@@ -158,8 +158,19 @@ public:
 		} stalls[12];
 		TimeDemoPresent peakDevice;
 		int jobs, over4ms, peakTick;
-		double peak;
+		double peak, stallWaitOverlap, stallGlyphOverlap;
+		struct CycleSample
+		{
+			int count;
+			double api, cycles;
+		} normal, slow;
 	} m_PresentStats = {};
+	struct RoundSample_t
+	{
+		int frame, packetTick, bodies, parts;
+		double wall, round, props, release, detach, destroy;
+	} m_RoundSamples[12];
+	int m_nRoundSamples = 0;
 	int m_nSlowFrameCount = 0;
 	int m_nTimeDemoPacketTick = -1;
 

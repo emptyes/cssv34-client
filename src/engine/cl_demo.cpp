@@ -1810,6 +1810,7 @@ bool CDemoPlayer::StartPlayback( const char *filename, bool bAsTimeDemo )
 	m_pMaterialTimer = bAsTimeDemo ? static_cast<TimeDemoMaterial *>( materials->QueryInterface( TIMEDEMO_MATERIAL_VERSION ) ) : nullptr;
 	m_MaterialFrame = {};
 	m_PresentStats = {};
+	m_nRoundSamples = 0;
 	m_ClientPeak = {};
 	m_GlyphPeak = 0;
 	m_GlyphPeakTick = -1;
@@ -1887,7 +1888,12 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 
 			if ( frame > 0 && haveClient )
 			{
-				const double release = g_TimeDemoRender.clientTimes.network.destroy;
+				const TimeDemoNetwork &n = g_TimeDemoRender.clientTimes.network;
+				if ( n.round > 0 && m_nRoundSamples < ARRAYSIZE( m_RoundSamples ) )
+					m_RoundSamples[m_nRoundSamples++] = { frame, packetTick, n.ragdolls, n.parts,
+						seconds, n.round, n.props, n.destroy, n.disable, n.dismantle };
+
+				const double release = n.destroy;
 				if ( release > m_ReleasePeak.seconds )
 					m_ReleasePeak = { frame, packetTick, release, g_TimeDemoRender.clientTimes };
 
@@ -1920,15 +1926,28 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 			{
 				const TimeDemoQueueJob &job = m_MaterialFrame.previous;
 				++m_PresentStats.jobs;
-				if ( job.stages.api > 0.004 )
+				const bool slow = job.stages.api > 0.004;
+				// Cycles describe only the longest call, API time sums the job.
+				if ( job.stages.calls == 1 && job.stages.apiCycles )
+				{
+					auto &sample = slow ? m_PresentStats.slow : m_PresentStats.normal;
+					++sample.count;
+					sample.api += job.stages.api;
+					sample.cycles += job.stages.apiCycles;
+				}
+				if ( slow )
 				{
 					const TimeDemoGlyphs &g = g_TimeDemoRender.times.glyphs;
+					const double waitOverlap = m_MaterialFrame.PresentOverlap();
+					const double glyphOverlap = m_MaterialFrame.PresentOverlap( g.lockStart, g.lockEnd );
+					m_PresentStats.stallWaitOverlap += waitOverlap;
+					m_PresentStats.stallGlyphOverlap += glyphOverlap;
 					// The outstanding job can overlap the host frame that joins it.
 					if ( m_PresentStats.over4ms < ARRAYSIZE( m_PresentStats.stalls ) )
 						m_PresentStats.stalls[m_PresentStats.over4ms] = {
 							frame, job.packetTick, job.stages.api, m_MaterialFrame.wait, seconds,
-							m_MaterialFrame.PresentOverlap(), job.dispatch, job.execute,
-							g.lockEnd - g.lockStart, m_MaterialFrame.PresentOverlap( g.lockStart, g.lockEnd ), job.stages.calls, job.stages.apiCycles };
+							waitOverlap, job.dispatch, job.execute,
+							g.lockEnd - g.lockStart, glyphOverlap, job.stages.calls, job.stages.apiCycles };
 					++m_PresentStats.over4ms;
 				}
 				if ( job.stages.api > m_PresentStats.peak || m_PresentStats.jobs == 1 )
@@ -2186,6 +2205,17 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 		{
 			report( "Device Present: %d queued jobs, %d over 4 ms, peak %.3f ms at dem_tick %d\n",
 				m_PresentStats.jobs, m_PresentStats.over4ms, m_PresentStats.peak * 1000, m_PresentStats.peakTick );
+			auto reportCycles = [&]( const char *group, const PresentStats_t::CycleSample &s )
+			{
+				if ( s.count )
+					report( "    single Present %s: %d samples, mean %.3f ms, %.3f million render thread cycles\n",
+						group, s.count, s.api * 1000 / s.count, s.cycles / 1e6 / s.count );
+			};
+			reportCycles( "<=4 ms", m_PresentStats.normal );
+			reportCycles( ">4 ms", m_PresentStats.slow );
+			if ( m_PresentStats.over4ms )
+				report( "    all stalled jobs: longest Present overlap totals (ms): host wait %.3f, glyph lock %.3f\n",
+					m_PresentStats.stallWaitOverlap*1000, m_PresentStats.stallGlyphOverlap*1000 );
 			const TimeDemoPresent &device = m_PresentStats.peakDevice;
 			report( "    peak device: windowed %d, 9Ex %d, buffers %u, swap effect %u, interval 0x%08x\n",
 				device.windowed, device.ex, device.buffers, device.swapEffect, device.interval );
@@ -2202,6 +2232,13 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 			if ( s.glyphLock > 0 )
 				report( "    longest glyph lock (ms): %.3f, overlap with longest Present %.3f\n",
 					s.glyphLock*1000, s.glyphOverlap*1000 );
+		}
+		for ( int i = 0; i < m_nRoundSamples; ++i )
+		{
+			const RoundSample_t &s = m_RoundSamples[i];
+			report( "Round frame %d dem_tick %d (ms): wall %.3f, round_start %.3f, props %.3f, release %.3f, %d bodies, %d parts, detach %.3f, destroy %.3f\n",
+				s.frame, s.packetTick, s.wall*1000, s.round*1000, s.props*1000, s.release*1000,
+				s.bodies, s.parts, s.detach*1000, s.destroy*1000 );
 		}
 		if ( m_ClientPeak.frame )
 		{
