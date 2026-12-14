@@ -234,6 +234,7 @@ private:
 	bool m_bDebugMessages : 1;
 	bool m_bVRMode : 1;
 	bool m_bCanRemoveTickSignal : 1;
+	bool m_bTickRemovalPending : 1;
 	int m_nReentrancyCount;
 
 	CUtlVector< Tick_t * > m_TickSignalVec;
@@ -280,6 +281,7 @@ CVGui::CVGui() : m_DelayedMessageQueue(0, 4, PriorityQueueComp)
 	m_bDoSleep = true;
 	m_bVRMode = false;
 	m_bCanRemoveTickSignal = true;
+	m_bTickRemovalPending = false;
 	m_nReentrancyCount = 0;
 	m_hContext = DEFAULT_VGUI_CONTEXT;
 	m_DefaultContext.m_hInputContext = DEFAULT_INPUT_CONTEXT;
@@ -497,17 +499,19 @@ void CVGui::RunFrame()
 
 		m_bCanRemoveTickSignal = true;
 
-		// get count again. panels could be added to tick vector in OnTick
-		count = m_TickSignalVec.Count();
-
-		// Remove all panels that tried to remove tick in OnTick
-		for (int i = count - 1; i >= 0; i-- )
+		// Only scan again if OnTick requested a removal. Panels may have
+		// been added or registered again since then.
+		if ( m_bTickRemovalPending )
 		{
-			Tick_t *t = m_TickSignalVec[i];
-			if ( t->bMarkDeleted )
+			m_bTickRemovalPending = false;
+			for ( int i = m_TickSignalVec.Count() - 1; i >= 0; --i )
 			{
-				m_TickSignalVec.Remove( i );
-				delete t;
+				Tick_t *t = m_TickSignalVec[i];
+				if ( t->bMarkDeleted )
+				{
+					m_TickSignalVec.Remove( i );
+					delete t;
+				}
 			}
 		}
 	}
@@ -751,6 +755,7 @@ void CVGui::RemoveTickSignal( VPANEL panel )
 			else
 			{
 				tick->bMarkDeleted = true;
+				m_bTickRemovalPending = true;
 			}
 			
 			return;
