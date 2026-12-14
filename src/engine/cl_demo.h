@@ -73,6 +73,7 @@ public: // IDemoPlayer interface implementation:
 	virtual bool	IsLoading( void );
 
 public:	// other public functions
+	bool	ProfileTimeDemo() const { return m_bDetailedTimeDemo; }
 	void	EndMaterialFrame();
 	void	MarkFrame( float flFPSVariability, double render, double client, double clientDLL, double sound );
 	void	SetBenchframe( int tick, const char *filename );
@@ -171,6 +172,13 @@ public:
 		double wall, round, props, release, detach, destroy;
 	} m_RoundSamples[12];
 	int m_nRoundSamples = 0;
+	bool m_bDetailedTimeDemo = true;
+	struct HostTotals_t
+	{
+		int count;
+		double wall, render, client, clientDLL, sound;
+		double start, world, opaque, translucent, ui, end, wait, execute, api;
+	} m_HostTotals = {};
 	int m_nSlowFrameCount = 0;
 	int m_nTimeDemoPacketTick = -1;
 

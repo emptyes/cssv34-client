@@ -46,6 +46,15 @@ static ConVar demo_debug( "demo_debug", "0", 0, "Demo debug info." );
 static ConVar demo_interpolateview( "demo_interpolateview", "1", 0, "Do view interpolation during dem playback." );
 static ConVar demo_pauseatservertick( "demo_pauseatservertick", "0", 0, "Pauses demo playback at server tick" );
 static ConVar timedemo_runcount( "timedemo_runcount", "0", 0, "Runs time demo X number of times." );
+static ConVar timedemo_profile( "timedemo_profile", "1", 0,
+	"Detailed timedemo profiling: 0 off, 1 on, 2 compare with timedemo_runcount 5.", true, 0, true, 2 );
+
+static bool DetailedTimeDemo( int mode, int remaining )
+{
+	// The repeat command decrements runcount before loading the next pass.
+	// Five passes: cold detailed, then detailed / light / light / detailed.
+	return mode == 1 || ( mode == 2 && remaining != 3 && remaining != 2 );
+}
 
 // singeltons:
 static char g_pStatsFile[MAX_OSPATH] = { 0 };
@@ -1807,7 +1816,9 @@ bool CDemoPlayer::StartPlayback( const char *filename, bool bAsTimeDemo )
  	cl.m_flNextCmdTime = net_time;
 
 	m_bTimeDemo = bAsTimeDemo;
-	m_pMaterialTimer = bAsTimeDemo ? static_cast<TimeDemoMaterial *>( materials->QueryInterface( TIMEDEMO_MATERIAL_VERSION ) ) : nullptr;
+	m_bDetailedTimeDemo = bAsTimeDemo && DetailedTimeDemo( timedemo_profile.GetInt(), timedemo_runcount.GetInt() );
+	m_HostTotals = {};
+	m_pMaterialTimer = m_bDetailedTimeDemo ? static_cast<TimeDemoMaterial *>( materials->QueryInterface( TIMEDEMO_MATERIAL_VERSION ) ) : nullptr;
 	m_MaterialFrame = {};
 	m_PresentStats = {};
 	m_nRoundSamples = 0;
@@ -1882,7 +1893,29 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 			// times don't describe the same interval as its wall clock time.
 			int frame = host_framecount - m_nTimeDemoStartFrame;
 			const int packetTick = m_nTimeDemoCurrentFrame == host_framecount ? m_nTimeDemoPacketTick : -1;
-			const bool haveClient = g_TimeDemoRender.clientFrame == host_framecount;
+			if ( frame > 0 )
+			{
+				// Reuse existing host measurements in both modes. No extra clock reads.
+				HostTotals_t &h = m_HostTotals;
+				++h.count;
+				h.wall += seconds;
+				h.render += render;
+				h.client += client;
+				h.clientDLL += clientDLL;
+				h.sound += sound;
+				if ( m_bDetailedTimeDemo )
+				{
+					const double *t = g_TimeDemoRender.times.seconds;
+					h.start += t[TD_START];
+					h.world += t[TD_WORLD] + t[TD_WORLD_LIST];
+					h.opaque += t[TD_OPAQUE];
+					h.translucent += t[TD_TRANSLUCENT];
+					h.ui += t[TD_VGUI];
+					h.end += t[TD_END];
+					h.wait += m_MaterialFrame.wait;
+				}
+			}
+			const bool haveClient = m_bDetailedTimeDemo && g_TimeDemoRender.clientFrame == host_framecount;
 			if ( frame > 0 && haveClient && client > m_ClientPeak.seconds )
 				m_ClientPeak = { frame, packetTick, client, g_TimeDemoRender.clientTimes };
 
@@ -1902,11 +1935,11 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 					m_PostPeak = { frame, packetTick, post, g_TimeDemoRender.clientTimes };
 			}
 
-			const double start = g_TimeDemoRender.times.seconds[TD_START];
+			const double start = m_bDetailedTimeDemo ? g_TimeDemoRender.times.seconds[TD_START] : 0;
 			if ( frame > 0 && start > m_StartPeak.seconds )
 				m_StartPeak = { frame, packetTick, start, g_TimeDemoRender.times };
 
-			if ( frame > 0 )
+			if ( frame > 0 && m_bDetailedTimeDemo )
 			{
 				const TimeDemoStart &s = g_TimeDemoRender.times.start;
 				if ( s.changed > m_ChangedPeak.seconds )
@@ -1915,7 +1948,7 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 					m_PhysicsPeak = { frame, packetTick, s.physics, g_TimeDemoRender.times };
 			}
 
-			const double glyphs = g_TimeDemoRender.times.seconds[TD_GLYPHS];
+			const double glyphs = m_bDetailedTimeDemo ? g_TimeDemoRender.times.seconds[TD_GLYPHS] : 0;
 			if ( frame > 0 && glyphs > m_GlyphPeak )
 			{
 				m_GlyphPeak = glyphs;
@@ -1926,6 +1959,8 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 			{
 				const TimeDemoQueueJob &job = m_MaterialFrame.previous;
 				++m_PresentStats.jobs;
+				m_HostTotals.execute += job.execute;
+				m_HostTotals.api += job.stages.api;
 				const bool slow = job.stages.api > 0.004;
 				// Cycles describe only the longest call, API time sums the job.
 				if ( job.stages.calls == 1 && job.stages.apiCycles )
@@ -1969,7 +2004,7 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 					--i;
 				}
 				m_SlowFrames[i] = { frame, GetPlaybackTick(), packetTick, seconds, render, client, clientDLL, sound,
-					g_TimeDemoRender.times, haveClient ?
+					m_bDetailedTimeDemo ? g_TimeDemoRender.times : TimeDemoTimes{}, haveClient ?
 						g_TimeDemoRender.clientTimes : TimeDemoTimes{}, m_MaterialFrame };
 			}
 		}
@@ -2189,6 +2224,20 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 		TIMEDEMO_MATERIAL_VERSION, m_pMaterialTimer != nullptr, cl.GetLearnedPreloadCount() );
 	report( "    HUD precache: DefaultSmall #%u, CSweaponsSmall #%u\n",
 		g_TimeDemoRender.nameFont, g_TimeDemoRender.iconFont );
+	report( "    profiling: %s\n", m_bDetailedTimeDemo ? "detailed" : "light" );
+	const HostTotals_t &h = m_HostTotals;
+	if ( h.count )
+	{
+		const double us = 1e6 / h.count;
+		report( "    host mean (us): %d frames, wall %.2f, render %.2f, client %.2f, cl_dll %.2f, sound %.2f\n",
+			h.count, h.wall*us, h.render*us, h.client*us, h.clientDLL*us, h.sound*us );
+		if ( m_bDetailedTimeDemo )
+			report( "    render mean (us): start %.2f, world+list %.2f, opaque %.2f, translucent %.2f, vgui %.2f, end %.2f (wait %.2f)\n",
+				h.start*us, h.world*us, h.opaque*us, h.translucent*us, h.ui*us, h.end*us, h.wait*us );
+		if ( m_PresentStats.jobs )
+			report( "    queue mean (us): execute %.2f (Present API %.2f)\n",
+				h.execute*1e6/m_PresentStats.jobs, h.api*1e6/m_PresentStats.jobs );
+	}
 	float flVariability = (m_flTotalFPSVariability / (float)frames);
 	report ("%i frames %5.3f seconds %5.2f fps (%5.2f ms/f) %5.3f fps variability\n", frames, time, frames/time, 1000*time/frames, flVariability );
 
@@ -2286,7 +2335,7 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 			PrintGlyphDetails( report, m_GlyphDetails );
 		}
 		report( "Slowest complete frames (ms)\n" );
-		if ( !g_TimeDemoRender.hasClient )
+		if ( m_bDetailedTimeDemo && !g_TimeDemoRender.hasClient )
 			report( "Client render breakdown unavailable (included in other)\n" );
 		for ( int i = 0; i < m_nSlowFrameCount; ++i )
 		{
@@ -2294,6 +2343,8 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 			report( "  frame %d tick %d: %.3f ms (render %.3f, client %.3f, cl_dll %.3f, sound %.3f)\n",
 				f.frame, f.tick, f.seconds * 1000.0, f.render * 1000.0, f.client * 1000.0,
 				f.clientDLL * 1000.0, f.sound * 1000.0 );
+			if ( !m_bDetailedTimeDemo )
+				continue;
 			const double *c = f.clientPasses.seconds;
 			report( "    client stages: read %.3f, entities %.3f, messages %.3f, packet_end %.3f, panels %.3f, spectator %.3f, other %.3f\n",
 				c[TD_READ]*1000, EntityTotal( c )*1000, c[TD_MESSAGES]*1000, c[TD_PACKET_END]*1000,

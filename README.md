@@ -97,6 +97,16 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   demo name, connected timing interfaces and learned model request count.
   For three passes use `timedemo_runcount 3` followed by `timedemo <demo>`.
   The text file keeps the cold run even when console scrollback fills up.
+  `timedemo_profile 1` (default) includes detailed pass and worker timings.
+  `timedemo_profile 0` keeps frame statistics and existing host segment times
+  with the nested probes disabled. For a comparison in one process, set
+  `timedemo_profile 2` and `timedemo_runcount 5`, then run `timedemo <demo>`.
+  The first pass is detailed. Compare the mean of detailed passes 2 and 5
+  with light passes 3 and 4. Mode 2 selects light when 3 or 2 runs remain.
+  The setting is sampled when playback starts. SourceBench.txt labels the
+  mode and reports means in microseconds over complete frames. Queue means
+  cover jobs with a Present call and overlap the host measurements. CSV
+  columns are unchanged and follow the same run order.
 
   `client stages` separates packet reading, entity updates, user messages, packet
   completion, viewport panel refreshes and the CS spectator panel. The client peak

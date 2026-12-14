@@ -2703,7 +2703,7 @@ void _Host_RunFrame_Client( bool framefinished )
 	tmZone( TELEMETRY_LEVEL0, TMZF_NONE, "%s %d", __FUNCTION__, framefinished );
 
 	g_HostTimes.StartFrameSegment( FRAME_SEGMENT_CLIENT );
-	const bool timed = demoplayer->IsPlayingTimeDemo();
+	const bool timed = demoplayer->IsPlayingTimeDemo() && ToClientDemoPlayer( demoplayer )->ProfileTimeDemo();
 	if ( timed )
 		g_TimeDemoRender.Begin();
 
@@ -2791,7 +2791,7 @@ void _Host_RunFrame_Render()
 
 	// update video if not running in background
 	g_HostTimes.StartFrameSegment( FRAME_SEGMENT_RENDER );
-	if ( demoplayer->IsPlayingTimeDemo() )
+	if ( demoplayer->IsPlayingTimeDemo() && ToClientDemoPlayer( demoplayer )->ProfileTimeDemo() )
 		g_TimeDemoRender.Begin();
 
 	CL_LatchInterpolationAmount();
