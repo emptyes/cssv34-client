@@ -51,6 +51,15 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   signon stage (2 means the channel opened, 6 means fully connected), channel
   status and source port. The reply does not identify a plugin, duration or
   reason. Ask the operator to check server logs before retrying.
+- **Connection diagnostics.** `cl_connection_trace 1` (default) logs elapsed
+  clock readings in seconds, a local session number, attempt and signon stage
+  for remote connections. Use `cl_connection_trace 0` to silence this trace.
+  `cl_show_connectionless_packet_warnings 1` also reports unexpected replies.
+  Neither diagnostic adds fields to network packets. A channel opening does
+  not imply a successful login, and closing it does not confirm delivery.
+  The client matches replies to the queried IP and UDP port. A timed retry can
+  accept a delayed confirmation for that peer. The v34 protocol cannot always
+  distinguish different sessions reusing the same address and port.
 - **Interpolation.** v34 servers rewind players for lag compensation by `cl_interp_ratio / cl_updaterate`
   (the update rate clamped by the server's `sv_minupdaterate`/`sv_maxupdaterate`); `cl_interp` is not used by them.
   The client renders other players with exactly that amount, so `cl_interp` has no effect on interpolation either.

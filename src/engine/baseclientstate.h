@@ -14,7 +14,7 @@
 #include <protocol.h>
 #include <client_class.h>
 #include <cdll_int.h>
-#include <netadr.h>
+#include "clienthandshake.h"
 #include "common.h"
 #include "clockdriftmgr.h"
 #include "convar.h"
@@ -225,6 +225,11 @@ public:
 	
 	bool m_bRestrictServerCommands;	// If true, then the server is only allowed to execute commands marked with FCVAR_SERVER_CAN_EXECUTE on the client.
 	bool m_bRestrictClientCommands;	// If true, then IVEngineClient::ClientCmd is only allowed to execute commands marked with FCVAR_CLIENTCMD_CAN_EXECUTE on the client.
+
+private:
+	void TraceConnection( const char *event ) const;
+	CClientHandshake m_Handshake;
+	unsigned int m_nConnectSession = 0;
 };
 
 

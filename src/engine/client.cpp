@@ -726,6 +726,9 @@ bool CClientState::ProcessConnectionlessPacket( netpacket_t *packet )
 void CClientState::FullConnect( netadr_t &adr )
 {
 	CBaseClientState::FullConnect( adr );
+	// A client_connected listener can disconnect before FullConnect returns.
+	if ( !m_NetChannel || !IsConnected() )
+		return;
 	m_NetChannel->SetDemoRecorder( g_pClientDemoRecorder );
 	m_NetChannel->SetDataRate( cl_rate->GetFloat() );
 

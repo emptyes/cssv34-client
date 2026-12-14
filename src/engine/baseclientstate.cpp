@@ -183,6 +183,7 @@ ConVar	password	( "password", "", FCVAR_ARCHIVE | FCVAR_SERVER_CANNOT_QUERY | FC
 ConVar  cl_interpolate( "cl_interpolate", "1", FCVAR_USERINFO /* | FCVAR_DEVELOPMENTONLY | FCVAR_NOT_CONNECTED*/, "Interpolate entities on the client.");
 ConVar  cl_clanid( "cl_clanid", "0", FCVAR_ARCHIVE | FCVAR_USERINFO | FCVAR_HIDDEN, "Current clan ID for name decoration", CL_ClanIdChanged );
 ConVar  cl_show_connectionless_packet_warnings( "cl_show_connectionless_packet_warnings", "0", FCVAR_NONE, "Show console messages about ignored connectionless packets on the client." );
+static ConVar cl_connection_trace( "cl_connection_trace", "1", FCVAR_NONE, "Log client signon times, session and retry numbers locally." );
 static ConVar cl_query_trace( "cl_query_trace", "0", FCVAR_NONE, "Log server cvar query responses without variable values." );
 
 // ---------------------------------------------------------------------------------------- //
@@ -299,6 +300,16 @@ static inline void CL_ParseDeltaHeader( CEntityReadInfo &u )
 		SpewBitStream( (byte *)u.m_pBuf->m_pData, startbit, lastbit );
 	}
 #endif
+}
+
+void CBaseClientState::TraceConnection( const char *event ) const
+{
+	if ( m_Socket == NS_CLIENT && m_Handshake.HasPeer() && !m_Handshake.Peer().IsLocalhost() &&
+		cl_connection_trace.GetBool() )
+	{
+		Log_Msg( LOG_CLIENT, "[%.3f] session %u try %d signon %d: %s\n",
+			Plat_FloatTime(), m_nConnectSession, m_nRetryNumber, m_nSignonState, event );
+	}
 }
 
 CBaseClientState::CBaseClientState()
@@ -498,7 +509,10 @@ bool CBaseClientState::SetSignonState ( int state, int count )
 		}
 	}
 
+	const bool changed = m_nSignonState != state;
 	m_nSignonState = state;
+	if ( changed && state >= SIGNONSTATE_CONNECTED )
+		TraceConnection( "signon changed" );
 
 	return true;
 }
@@ -513,24 +527,9 @@ void CBaseClientState::SendConnectPacket (int challengeNr, int authProtocol, uin
 {
 	COM_TimestampedLog( "SendConnectPacket" );
 
-	netadr_t adr;
-	char szServerName[MAX_OSPATH];
+	// Use the very same endpoint as the challenge request, even with round-robin DNS.
+	const netadr_t adr = m_Handshake.Peer();
 	const char *CDKey = "NOCDKEY";
-
-	Q_strncpy(szServerName, m_szRetryAddress, MAX_OSPATH);
-
-	if ( !NET_StringToAdr (szServerName, &adr) )
-	{
-		ConMsg ("Bad server address (%s)\n", szServerName );
-		Disconnect( "Bad server address", true );
-		// Host_Disconnect(); MOTODO
-		return;
-	}
-
-	if ( adr.GetPort() == (unsigned short)0 )
-	{
-		adr.SetPort( PORT_SERVER );
-	}
 
 	ALIGN4 char		msg_buffer[MAX_ROUTABLE_PAYLOAD] ALIGN4_POST;
 	bf_write	msg( msg_buffer, sizeof(msg_buffer) );
@@ -570,6 +569,9 @@ void CBaseClientState::SendConnectPacket (int challengeNr, int authProtocol, uin
 
 	// Remember Steam ID, if any
 	m_ulGameServerSteamID = unGSSteamID;
+
+	m_Handshake.MarkConnectSent();
+	TraceConnection( "sending connect" );
 
 	// Send protocol and challenge value
 	NET_SendPacket( NULL, m_Socket, adr, msg.GetData(), msg.GetNumBytesWritten() );
@@ -632,6 +634,8 @@ void CBaseClientState::Connect(const char* adr, const char *pszSourceTag)
 #endif
 
 
+	++m_nConnectSession;
+	m_Handshake.Reset();
 	Q_strncpy( m_szRetryAddress, adr, sizeof(m_szRetryAddress) );
 	m_retryChallenge = (RandomInt(0,0x0FFF) << 16) | RandomInt(0,0xFFFF);
 	m_ulGameServerSteamID = 0;
@@ -717,6 +721,8 @@ void CBaseClientState::ConnectionCrashed(const char *reason)
 
 void CBaseClientState::Disconnect( const char *pszReason, bool bShowMainMenu )
 {
+	TraceConnection( m_NetChannel ? "closing channel" : "ending pending connection" );
+	m_Handshake.Reset();
 	m_flConnectTime = -FLT_MAX;
 	m_nRetryNumber = 0;
 	m_ulGameServerSteamID = 0;
@@ -730,31 +736,16 @@ void CBaseClientState::Disconnect( const char *pszReason, bool bShowMainMenu )
 
 	m_nSignonState = SIGNONSTATE_NONE;
 
-	netadr_t adr;
-	if ( m_NetChannel )
-	{
-		adr = m_NetChannel->GetRemoteAddress();
-	}
-	else 
-	{
-		NET_StringToAdr (m_szRetryAddress, &adr);
-	}
-
+	// Shutdown invokes ConnectionClosing synchronously. Relinquish this
+	// channel before callbacks and keep the retry address for manual retry.
+	INetChannel *channel = m_NetChannel;
+	m_NetChannel = NULL;
 #ifndef DEDICATED
-	netadr_t checkAdr = adr;
-	if ( adr.GetType() == NA_LOOPBACK || adr.IsLocalhost() )
-	{
-		checkAdr.SetIP( net_local_adr.GetIPHostByteOrder() );
-	}
-
 	Steam3Client().CancelAuthTicket();
 #endif
 
-	if ( m_NetChannel )
-	{
-		m_NetChannel->Shutdown( ( pszReason && *pszReason ) ? pszReason : "Disconnect by user." );
-		m_NetChannel = NULL;
-	}
+	if ( channel )
+		channel->Shutdown( ( pszReason && *pszReason ) ? pszReason : "Disconnect by user." );
 }
 
 void CBaseClientState::RunFrame (void)
@@ -840,11 +831,17 @@ void CBaseClientState::CheckForResend (void)
 			event->SetInt(    "port", adr.GetPort() );
 			//event->SetInt(    "retry_number", m_nRetryNumber );
 			event->SetString( "source", m_sRetrySourceTag );
+			const unsigned int session = m_nConnectSession;
 			g_GameEventManager.FireEventClientSide( event );
+			// A listener may cancel this connection or start a different one.
+			if ( session != m_nConnectSession || m_nSignonState != SIGNONSTATE_CHALLENGE )
+				return;
 		}
 	}
 
 	m_nRetryNumber++;
+	m_Handshake.RequestChallenge( adr );
+	TraceConnection( "requesting challenge" );
 
 	// Request another challenge value.
 	{
@@ -874,31 +871,32 @@ bool CBaseClientState::ProcessConnectionlessPacket( netpacket_t *packet )
 
 	char string[MAX_ROUTABLE_PAYLOAD];
 
-	netadr_t adrServerConnectingTo;
-	NET_StringToAdr ( m_szRetryAddress, &adrServerConnectingTo );
-	if ( ( packet->from.GetType() != NA_LOOPBACK ) && ( packet->from.GetIPNetworkByteOrder() != adrServerConnectingTo.GetIPNetworkByteOrder() ) )
+	if ( !m_Handshake.Matches( packet->from ) )
 	{
 		if ( cl_show_connectionless_packet_warnings.GetBool() )
-		{
-			Log_Msg( LOG_CLIENT, "Discarding connectionless packet ( CL '%c' ) from %s.\n", c, packet->from.ToString() );
-		}
+			Log_Msg( LOG_CLIENT, "[%.3f] Ignoring connectionless packet %d from unexpected peer %s.\n",
+				Plat_FloatTime(), c, packet->from.ToString() );
 		return false;
 	}
 
 	switch ( c )
 	{
 		
-	case S2C_CONNECTION:	if ( m_nSignonState == SIGNONSTATE_CHALLENGE )
+	case S2C_CONNECTION:	if ( m_nSignonState == SIGNONSTATE_CHALLENGE && m_Handshake.SentConnect() )
 							{
 								// server accepted our connection request
 								FullConnect( packet->from );
 							}
+							else if ( cl_show_connectionless_packet_warnings.GetBool() )
+								TraceConnection( "unexpected accept ignored" );
 							break;
 		
 	case S2C_CHALLENGE:		// Response from getchallenge we sent to the server we are connecting to
-							// Blow it off if we are not connected.
-							if ( m_nSignonState == SIGNONSTATE_CHALLENGE )
+							// A duplicate cannot submit another ticket or postpone the retry timer.
+							if ( m_nSignonState == SIGNONSTATE_CHALLENGE && m_Handshake.AwaitingChallenge() )
 							{
+								if ( msg.GetNumBitsLeft() < 64 )
+									return false;
 								int challenge = msg.ReadLong();
 								int authprotocol = msg.ReadLong();
 								uint64 unGSSteamID = 0;
@@ -934,6 +932,8 @@ bool CBaseClientState::ProcessConnectionlessPacket( netpacket_t *packet )
 #endif
 								SendConnectPacket( challenge, authprotocol, unGSSteamID, bGSSecure );
 							}
+							else if ( cl_show_connectionless_packet_warnings.GetBool() )
+								TraceConnection( "unexpected challenge ignored" );
 							break;
 
 	case S2C_CONNREJECT:	if ( m_nSignonState == SIGNONSTATE_CHALLENGE )  // Spoofed?

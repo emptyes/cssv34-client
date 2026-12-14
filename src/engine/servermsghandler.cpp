@@ -81,7 +81,8 @@ void CClientState::ConnectionClosing( const char * reason )
 	// if connected, shut down host
 	if ( m_nSignonState > SIGNONSTATE_NONE )
 	{
-		ConMsg( "Disconnect: %s.\n", reason );
+		if ( !reason )
+			reason = "unknown reason";
 		if ( !Q_stricmp( reason, INVALID_STEAM_TICKET )
 			|| !Q_stricmp( reason, INVALID_STEAM_LOGON_TICKET_CANCELED ) )
 		{
@@ -104,13 +105,15 @@ void CClientState::ConnectionClosing( const char * reason )
 			g_eSteamLoginFailure = STEAMLOGINFAILURE_NONE;
 		}
 
-		if ( reason && reason[0] == '#' )
+		if ( reason[0] == '#' )
 		{
-			COM_ExplainDisconnection( true, reason );
+			COM_ExplainDisconnection( true, "%s", reason );
 		}
 		else
 		{
-			COM_ExplainDisconnection( true, "Disconnect: %s.\n", reason );
+			// The UI buffer can truncate long reasons. Print the original once.
+			ConMsg( "Disconnect: %s.\n", reason );
+			COM_ExplainDisconnection( false, "Disconnect: %s.\n", reason );
 		}
 		SCR_EndLoadingPlaque();
 		Host_Disconnect( true, reason );
