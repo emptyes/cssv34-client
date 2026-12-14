@@ -75,7 +75,11 @@ C_PhysPropClientside::~C_PhysPropClientside()
 
 	PhysCleanupFrictionSounds( this );
 	VPhysicsDestroyObject();
-	s_PhysPropList.FindAndRemove( this );
+	// A rejected spawn normally leaves the list immediately after AddToTail.
+	if ( s_PhysPropList.Count() && s_PhysPropList[s_PhysPropList.Tail()] == this )
+		s_PhysPropList.Remove( s_PhysPropList.Tail() );
+	else
+		s_PhysPropList.FindAndRemove( this );
 }
 
 void C_PhysPropClientside::SetPhysicsMode(int iMode)
@@ -249,8 +253,13 @@ void C_PhysPropClientside::SetRespawnZone( C_FuncPhysicsRespawnZone *pZone )
 //-----------------------------------------------------------------------------
 int C_PhysPropClientside::ParsePropData( void )
 {
+	const model_t *model = GetModel();
+	const char *text = modelinfo->GetModelKeyValueText( model );
+	if ( !text || !*text )
+		return PARSE_FAILED_NO_DATA;
+
 	KeyValues *modelKeyValues = new KeyValues("");
-	if ( !modelKeyValues->LoadFromBuffer( modelinfo->GetModelName( GetModel() ), modelinfo->GetModelKeyValueText( GetModel() ) ) )
+	if ( !modelKeyValues->LoadFromBuffer( modelinfo->GetModelName( model ), text ) )
 	{
 		modelKeyValues->deleteThis();
 		return PARSE_FAILED_NO_DATA;
