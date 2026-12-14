@@ -161,6 +161,21 @@ static TestModel BuildModel()
 	return m;
 }
 
+static void AddLocalHierarchy( TestModel &m, int frames, int start )
+{
+	int hierarchy = m.AppendZero( sizeof( mstudiolocalhierarchy_t ) );
+	int data = m.AppendZero( sizeof( mstudiocompressedikerror_t ) );
+	m.Hdr()->length = (int)m.data.size();
+	mstudioanimdesc_t *desc = m.Hdr()->pLocalAnimdesc( 0 );
+	desc->numframes = frames;
+	desc->numlocalhierarchy = 1;
+	desc->localhierarchyindex = hierarchy - m.Hdr()->localanimindex;
+	mstudiolocalhierarchy_t *entry = m.At<mstudiolocalhierarchy_t>( hierarchy );
+	entry->iNewParent = -1;
+	entry->iStart = start;
+	entry->localanimindex = data - hierarchy;
+}
+
 static bool Accepts( TestModel &m, std::string *pReason = nullptr )
 {
 	CStudioHdrValidator validator( m.Hdr(), (int)m.data.size() );
@@ -191,6 +206,8 @@ int main()
 	};
 	const Variant variants[] =
 	{
+		{ "local hierarchy starting at the last frame", []( TestModel &m ) { AddLocalHierarchy( m, 1, 1 ); } },
+		{ "local hierarchy with a representable frame count", []( TestModel &m ) { AddLocalHierarchy( m, INT_MAX, 1 ); } },
 		// models/parachute/p_cosmos.mdl (from a server)
 		{ "an animation without animated bones (bone 255)", []( TestModel &m ) { ( (mstudioanim_t *)( (byte *)m.Hdr()->pLocalAnimdesc( 0 ) + m.Hdr()->pLocalAnimdesc( 0 )->animindex ) )->bone = 255; } },
 		// models/vortigaunt_gestures.mdl (standard)
@@ -240,6 +257,7 @@ int main()
 		{ "attachment on a missing bone", []( TestModel &m ) { m.Hdr()->pLocalAttachment( 0 )->localbone = 1; } },
 		{ "too many bone controllers", []( TestModel &m ) { m.Hdr()->numbonecontrollers = MAXSTUDIOBONECTRLS + 1; } },
 		{ "too many pose parameters", []( TestModel &m ) { m.Hdr()->numlocalposeparameters = MAXSTUDIOPOSEPARAM + 1; } },
+		{ "local hierarchy frame count overflow", []( TestModel &m ) { AddLocalHierarchy( m, INT_MAX, 0 ); } },
 		{ "animation data for a missing bone", []( TestModel &m ) { ( (mstudioanim_t *)( (byte *)m.Hdr()->pLocalAnimdesc( 0 ) + m.Hdr()->pLocalAnimdesc( 0 )->animindex ) )->bone = 3; } },
 		{ "animation data outside the file", []( TestModel &m ) { m.Hdr()->pLocalAnimdesc( 0 )->animindex = 1 << 20; } },
 		{ "blend grid outside the file", []( TestModel &m ) { m.Hdr()->pLocalSeqdesc( 0 )->groupsize[0] = 1 << 20; } },

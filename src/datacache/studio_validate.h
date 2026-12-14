@@ -332,8 +332,12 @@ bool CStudioHdrValidator::ValidateHierarchy( const mstudioanimdesc_t *pDesc, con
 			pHier->iStart < 0 || pHier->iStart > pDesc->numframes )
 			return false;
 		// CalcLocalHierarchyAnimation reads frame iFrame - iStart of the animation and the next
-		if ( pHier->localanimindex && !ValidateCompressed( pHier->pLocalAnim(), pDesc->numframes - pHier->iStart + 1 ) )
-			return false;
+		if ( pHier->localanimindex )
+		{
+			const int nLast = pDesc->numframes - pHier->iStart;
+			if ( nLast == INT_MAX || !ValidateCompressed( pHier->pLocalAnim(), nLast + 1 ) )
+				return false;
+		}
 	}
 	return true;
 }
