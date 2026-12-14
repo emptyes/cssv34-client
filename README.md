@@ -165,7 +165,10 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   miss can be part of a lookup. The first 12 queued jobs with Present API
   time over 4 ms include the host frame that collected the job, its wait and
   its wall time. The overlap is the intersection of the longest Present call
-  in that job and the host wait. Frames with glyph uploads also report the
+  in that job and the host wait. For consecutive frames with one Present
+  per job, stalls also show the preceding API duration and the gap from
+  its end to the stalled call. This gap includes work between calls.
+  Frames with glyph uploads also report the
   longest glyph texture lock and its intersection with the same Present call.
   The HUD precache line identifies the proportional font handles at level load.
   On Windows, stalls include CPU cycles charged to the render thread around

@@ -1997,6 +1997,7 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 				m_HostTotals.execute += job.execute;
 				m_HostTotals.api += job.stages.api;
 				const bool slow = job.stages.api > 0.004;
+				const bool single = job.stages.calls == 1 && job.stages.apiEnd > job.stages.apiStart;
 				// Cycles describe only the longest call, API time sums the job.
 				if ( job.stages.calls == 1 && job.stages.apiCycles )
 				{
@@ -2016,12 +2017,29 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 					m_PresentStats.stallGlyphOverlap += glyphOverlap;
 					// The outstanding job can overlap the host frame that joins it.
 					if ( m_PresentStats.over4ms < ARRAYSIZE( m_PresentStats.stalls ) )
-						m_PresentStats.stalls[m_PresentStats.over4ms] = {
+					{
+						auto &stall = m_PresentStats.stalls[m_PresentStats.over4ms];
+						stall = {
 							frame, job.packetTick, job.stages.api, m_MaterialFrame.wait, seconds,
 							waitOverlap, job.dispatch, job.execute,
 							g.lockEnd - g.lockStart, glyphOverlap, job.stages.calls, job.stages.apiCycles,
-							m_PresentStats.latest };
+							m_PresentStats.latest, 0, 0 };
+						// Only consecutive single-call jobs have unambiguous endpoints.
+						if ( single && m_PresentStats.lastSingleFrame > 0 &&
+							m_PresentStats.lastSingleFrame == frame - 1 &&
+							job.stages.apiStart >= m_PresentStats.lastSingleEnd )
+						{
+							stall.previousAPI = m_PresentStats.lastSingleAPI;
+							stall.gap = job.stages.apiStart - m_PresentStats.lastSingleEnd;
+						}
+					}
 					++m_PresentStats.over4ms;
+				}
+				if ( single )
+				{
+					m_PresentStats.lastSingleFrame = frame;
+					m_PresentStats.lastSingleEnd = job.stages.apiEnd;
+					m_PresentStats.lastSingleAPI = job.stages.api;
 				}
 				if ( job.stages.api > m_PresentStats.peak || m_PresentStats.jobs == 1 )
 				{
@@ -2347,6 +2365,9 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 				s.packetTick, s.api*1000, s.frame, s.wait*1000, s.wall*1000 );
 			report( "    queue (ms): dispatch %.3f, execute %.3f, calls %d, longest API overlap with host wait %.3f\n",
 				s.dispatch*1000, s.execute*1000, s.calls, s.overlap*1000 );
+			if ( s.previousAPI > 0 )
+				report( "    previous Present (ms): API %.3f, gap to stalled call %.3f\n",
+					s.previousAPI*1000, s.gap*1000 );
 			if ( s.resources.frame )
 			{
 				const TimeDemoResources &r = s.resources.sample;

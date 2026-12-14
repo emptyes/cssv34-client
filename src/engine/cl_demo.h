@@ -169,9 +169,12 @@ public:
 			int calls;
 			unsigned long long apiCycles;
 			ResourceJob resources;
+			double previousAPI, gap;
 		} stalls[12];
 		TimeDemoPresent peakDevice;
 		int jobs, over4ms, peakTick;
+		int lastSingleFrame;
+		double lastSingleEnd, lastSingleAPI;
 		double peak, stallWaitOverlap, stallGlyphOverlap;
 		struct CycleSample
 		{
