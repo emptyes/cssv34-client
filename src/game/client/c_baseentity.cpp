@@ -2981,6 +2981,9 @@ bool C_BaseEntity::IsSubModel( void )
 //-----------------------------------------------------------------------------
 void C_BaseEntity::CreateLightEffects( void )
 {
+	if ( !IsEffectActive( EF_BRIGHTLIGHT | EF_DIMLIGHT ) )
+		return;
+
 	dlight_t *dl;
 
 	// Is this for player flashlights only, if so move to linkplayers?
