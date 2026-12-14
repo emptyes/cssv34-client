@@ -813,7 +813,7 @@ void IVP_Mindist_Manager::recheck_ov_element(IVP_Real_Object *object, const Time
 	    IVP_Real_Object *obj1 = new_objects.element_at(x);
 	    for (int k = environment->collision_delegator_roots.len()-1; k>=0; k--){
 		IVP_Collision_Delegator_Root *cdr = environment->collision_delegator_roots.element_at(k);
-		IVP_Collision *coll = cdr->delegate_collisions_for_object(object, obj1);
+		IVP_Collision *coll = cdr->delegate_collisions_for_object(object, obj1, profile);
 		if (coll) {
 		    if (profile) ++profile->target->wakeCreated;
 		    break;

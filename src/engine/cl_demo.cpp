@@ -2195,6 +2195,10 @@ static void PrintWakeSearch( const CTimeDemoReport &report, const TimeDemoPhysic
 		p.wakeOld, p.wakeMatched, p.wakeRemoved, p.wakeDeferred, p.wakeNewPairs, p.wakeCreated );
 	report( "    IVP search remaining (ms): remove %.3f, delegate %.3f, other %.3f\n",
 		p.wakeRemove*1000, p.wakeDelegate*1000, (remaining - p.wakeRemove - p.wakeDelegate)*1000 );
+	if ( p.mindist.count || p.recursive.count || p.watcher.count )
+		report( "    IVP roots (count, ms): mindist %d %.3f, recursive %d %.3f, watcher %d %.3f\n",
+			p.mindist.count, p.mindist.seconds*1000, p.recursive.count, p.recursive.seconds*1000,
+			p.watcher.count, p.watcher.seconds*1000 );
 }
 
 static void PrintPhysicsTimes( const CTimeDemoReport &report, const TimeDemoStart &s )

@@ -85,7 +85,8 @@ public:
 class IVP_Collision_Delegator_Root_Mindist : public IVP_Collision_Delegator_Root {
 public:
   virtual void object_is_removed_from_collision_detection(IVP_Real_Object *);
-  virtual IVP_Collision *delegate_collisions_for_object(IVP_Real_Object *base_object, IVP_Real_Object *colliding_element);
+  virtual IVP_Collision *delegate_collisions_for_object(IVP_Real_Object *base_object, IVP_Real_Object *colliding_element,
+      const struct TimeDemoPhysicsClock *profile = nullptr);
 
   virtual void environment_is_going_to_be_deleted_event(IVP_Environment *env);
   virtual void collision_is_going_to_be_deleted_event(class IVP_Collision *t);

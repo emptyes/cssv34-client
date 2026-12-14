@@ -3,6 +3,7 @@
 #endif
 
 #include <ivp_physics.hxx>
+#include "../../public/timedemo_physics.h"
 #include <ivp_mindist.hxx>
 #include <ivp_mindist_intern.hxx>
 #include <ivp_compact_ledge.hxx>
@@ -30,10 +31,13 @@ void IVP_Collision_Delegator_Root_Mindist::collision_is_going_to_be_deleted_even
 }
 
 
-IVP_Collision *IVP_Collision_Delegator_Root_Mindist::delegate_collisions_for_object(IVP_Real_Object *obj0, IVP_Real_Object *obj1) {
+IVP_Collision *IVP_Collision_Delegator_Root_Mindist::delegate_collisions_for_object(IVP_Real_Object *obj0, IVP_Real_Object *obj1, const TimeDemoPhysicsClock *profile) {
 
   IVP_Collision *coll;
-#if 1
+  // Only top-level wake searches supply a clock. Child collisions stay
+  // charged to the root that creates them.
+  TimeDemoPhysics::Creation *sample = nullptr;
+  const double start = profile ? profile->now() : 0;
   const IVP_Compact_Ledge *l0 = obj0->get_surface_manager()->get_single_convex();
   const IVP_Compact_Ledge *l1 = obj1->get_surface_manager()->get_single_convex();
   
@@ -46,23 +50,26 @@ IVP_Collision *IVP_Collision_Delegator_Root_Mindist::delegate_collisions_for_obj
     IVP_Mindist *md; // #+# check for bounding boxes using get_all_ledges_within_radius
     if ( !l0->is_terminal() || !l1->is_terminal()){
 	md = new IVP_Mindist_Recursive(env, this);
+	if (profile) sample = &profile->target->recursive;
     }else{
 	md = new IVP_Mindist(env, this);
+	if (profile) sample = &profile->target->mindist;
     }
     md->init_mindist(obj0, obj1, tri0->get_first_edge(),tri1->get_first_edge());
     coll = md;
-  }else{      
+  }else{
     coll = new IVP_OO_Watcher(this,obj0,obj1);
+    if (profile) sample = &profile->target->watcher;
   }
-  
-#else
-    coll = new IVP_OO_Watcher(this,obj0,obj1);
-#endif  
   
   IVP_OV_Element *ov0 = obj0->get_ov_element();
   IVP_OV_Element *ov1 = obj1->get_ov_element();
   ov0->add_oo_collision(coll);
   ov1->add_oo_collision(coll);
+  if (sample) {
+    sample->seconds += profile->now() - start;
+    ++sample->count;
+  }
   return coll;
 }
 

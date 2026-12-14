@@ -51,7 +51,8 @@ public:
 	 *	Description:	create a subclass which checks collisions between the base_object and the colliding_element
 	 *	Return:		NULL if type of objects cannot be handled
 	 ********************************************************************************/
-  virtual IVP_Collision *delegate_collisions_for_object(IVP_Real_Object *base_object, IVP_Real_Object *colliding_element)=0;
+  virtual IVP_Collision *delegate_collisions_for_object(IVP_Real_Object *base_object, IVP_Real_Object *colliding_element,
+      const struct TimeDemoPhysicsClock *profile = nullptr)=0;
 
   virtual void environment_is_going_to_be_deleted_event(IVP_Environment *env) = 0;
 };

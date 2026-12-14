@@ -195,6 +195,10 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   delegator counts as a created collision. Nested work stays in the triggering
   stage. These times overlap the parent measurements. The frame with the
   highest total search time is identified even if the physics peak differs.
+  `IVP roots` splits successful Mindist delegations by collision type.
+  Durations include shape lookup, initialization, child work and registration.
+  Detailed mode reads the clock twice per top-level wake delegation, so
+  allow for probe overhead when comparing search peaks across builds.
   Use matching engine, client, vphysics, materialsystem, shaderapidx9 and vguimatsurface binaries.
 
   With a matching material system, the `end` line shows the actual rendering mode
