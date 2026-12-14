@@ -185,10 +185,13 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   summed over steps. IVP wake splits top-level core activations during queued
   wakeups into initialization, contact growth and event delivery. IVP init
   times the nearby collision searches within initialization. IVP search
-  splits tree and hull updates from filtering and matching. Remaining time
-  includes pair removal and delegation. New pairs count candidates submitted
-  to the delegators, which may decline to create a collision. Nested work
-  stays in the triggering stage. These times overlap the parent measurements.
+  splits tree and hull updates from filtering and matching. The remaining
+  time is broken down into old pair removal, delegation and other work.
+  `IVP pairs` counts old pairs matched, removed or deferred. New pairs
+  count submissions once per pair. Only a non-null result from a root
+  delegator counts as a created collision. Nested work stays in the triggering
+  stage. These times overlap the parent measurements. The frame with the
+  highest total search time is identified even if the physics peak differs.
   Use matching engine, client, vphysics, materialsystem, shaderapidx9 and vguimatsurface binaries.
 
   With a matching material system, the `end` line shows the actual rendering mode

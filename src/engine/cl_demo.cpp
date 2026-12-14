@@ -1830,6 +1830,7 @@ bool CDemoPlayer::StartPlayback( const char *filename, bool bAsTimeDemo )
 	m_StartPeak = {};
 	m_ChangedPeak = {};
 	m_PhysicsPeak = {};
+	m_WakePeak = {};
 	m_ReleasePeak = {};
 	m_nSlowFrameCount = 0;
 	m_nTimeDemoPacketTick = -1;
@@ -1960,6 +1961,8 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 					m_ChangedPeak = { frame, packetTick, s.changed, g_TimeDemoRender.times };
 				if ( s.physics > m_PhysicsPeak.seconds )
 					m_PhysicsPeak = { frame, packetTick, s.physics, g_TimeDemoRender.times };
+				if ( s.internal.wakeSearch > m_WakePeak.stats.wakeSearch )
+					m_WakePeak = { frame, packetTick, s.internal };
 			}
 
 			const double glyphs = m_bDetailedTimeDemo ? g_TimeDemoRender.times.seconds[TD_GLYPHS] : 0;
@@ -2177,6 +2180,19 @@ static void PrintChangedTimes( const CTimeDemoReport &report, const TimeDemoStar
 			p.soundMisses, p.sounds*1000, p.slowSound.index, p.slowSound.seconds*1000 );
 }
 
+static void PrintWakeSearch( const CTimeDemoReport &report, const TimeDemoPhysics &p )
+{
+	const double remaining = p.wakeSearch - p.wakeTree - p.wakeFilter;
+	report( "    IVP init (ms): %d collision searches %.3f, remaining %.3f\n",
+		p.wakeSearches, p.wakeSearch*1000, (p.wakeInit - p.wakeSearch)*1000 );
+	report( "    IVP search (ms): %d candidates, %d new pairs, tree %.3f, filter+match %.3f, remaining %.3f\n",
+		p.wakeCandidates, p.wakeNewPairs, p.wakeTree*1000, p.wakeFilter*1000, remaining*1000 );
+	report( "    IVP pairs: %d old, %d matched, %d removed, %d deferred, %d submitted, %d created\n",
+		p.wakeOld, p.wakeMatched, p.wakeRemoved, p.wakeDeferred, p.wakeNewPairs, p.wakeCreated );
+	report( "    IVP search remaining (ms): remove %.3f, delegate %.3f, other %.3f\n",
+		p.wakeRemove*1000, p.wakeDelegate*1000, (remaining - p.wakeRemove - p.wakeDelegate)*1000 );
+}
+
 static void PrintPhysicsTimes( const CTimeDemoReport &report, const TimeDemoStart &s )
 {
 	report( "    physics (ms): step %.3f, sync %d objects %.3f, collisions %.3f, impacts %.3f\n",
@@ -2194,13 +2210,7 @@ static void PrintPhysicsTimes( const CTimeDemoReport &report, const TimeDemoStar
 		report( "    IVP wake (ms): cores %d, grew contacts %d, init %.3f, contacts %.3f, events %.3f\n",
 			p.awakened, p.grewContacts, p.wakeInit*1000, p.wakeContacts*1000, p.wakeEvents*1000 );
 	if ( p.wakeSearches )
-	{
-		report( "    IVP init (ms): %d collision searches %.3f, remaining %.3f\n",
-			p.wakeSearches, p.wakeSearch*1000, (p.wakeInit - p.wakeSearch)*1000 );
-		report( "    IVP search (ms): %d candidates, %d new pairs, tree %.3f, filter+match %.3f, remaining %.3f\n",
-			p.wakeCandidates, p.wakeNewPairs, p.wakeTree*1000, p.wakeFilter*1000,
-			(p.wakeSearch - p.wakeTree - p.wakeFilter)*1000 );
-	}
+		PrintWakeSearch( report, p );
 }
 
 static void PrintStartTimes( const CTimeDemoReport &report, const TimeDemoStart &s )
@@ -2375,6 +2385,13 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 			report( "Physics peak frame %d dem_tick %d: %.3f ms\n",
 				m_PhysicsPeak.frame, m_PhysicsPeak.packetTick, m_PhysicsPeak.seconds*1000 );
 			PrintPhysicsTimes( report, m_PhysicsPeak.passes.start );
+		}
+		if ( m_WakePeak.frame )
+		{
+			report( "IVP search peak frame %d dem_tick %d: %.3f ms\n",
+				m_WakePeak.frame, m_WakePeak.packetTick, m_WakePeak.stats.wakeSearch*1000 );
+			if ( m_WakePeak.frame != m_PhysicsPeak.frame && m_WakePeak.frame != m_StartPeak.frame )
+				PrintWakeSearch( report, m_WakePeak.stats );
 		}
 		if ( m_ReleasePeak.frame && m_ReleasePeak.frame != m_ClientPeak.frame )
 		{

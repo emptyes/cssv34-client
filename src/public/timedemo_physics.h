@@ -3,15 +3,16 @@
 
 // Optional client/VPhysics interface. All durations in seconds. PSI is
 // nested inside simulation, which can run zero or more fixed steps.
-#define TIMEDEMO_PHYSICS_VERSION "TimeDemoPhysics005"
+#define TIMEDEMO_PHYSICS_VERSION "TimeDemoPhysics006"
 struct TimeDemoPhysics
 {
 	int calls, objects, pending, steps, cores, hulls;
 	double lock, cleanup, sleep, prepare, simulation, friction, finish;
 	int queued, listeners;
 	int awakened, grewContacts, wakeSearches;
-	int wakeCandidates, wakeNewPairs;
-	double wakeTree, wakeFilter;
+	int wakeCandidates, wakeOld, wakeMatched, wakeRemoved, wakeDeferred;
+	int wakeNewPairs, wakeCreated;
+	double wakeTree, wakeFilter, wakeRemove, wakeDelegate;
 	double wakeSearch, wakeInit, wakeContacts, wakeEvents;
 	bool measureWake;
 	double revive, activeValues, callbacks, wheels;

@@ -774,9 +774,11 @@ void IVP_Mindist_Manager::recheck_ov_element(IVP_Real_Object *object, const Time
 	new_objects.add(obj1);
       }
     }
+    const double removeStart = profile ? profile->now() : 0;
     if (profile) {
-        profile->target->wakeFilter += profile->now() - pairsStart;
-        profile->target->wakeNewPairs += new_objects.len();
+        profile->target->wakeFilter += removeStart - pairsStart;
+        profile->target->wakeOld += old_count;
+        profile->target->wakeMatched += diff_hash.n_found_objects;
     }
     { // delete unused collisions
 	for ( int x = elem->collision_fvector.len()-1; x >= diff_hash.n_found_objects; x--){
@@ -787,12 +789,24 @@ void IVP_Mindist_Manager::recheck_ov_element(IVP_Real_Object *object, const Time
 		if ( c != g_pCurrentMindist )
 		{
 		    P_DELETE(c);
+		    if (profile) ++profile->target->wakeRemoved;
 		}
 		else
 		{
 			g_fDeferDeleteMindist = true;
+			if (profile) ++profile->target->wakeDeferred;
 		}
 	}
+    }
+    double delegateStart = removeStart;
+    if (profile) {
+        if (old_count > diff_hash.n_found_objects) {
+            delegateStart = profile->now();
+            profile->target->wakeRemove += delegateStart - removeStart;
+        }
+        // Count each submitted pair once, even if several roots try it.
+        if (environment->collision_delegator_roots.len())
+            profile->target->wakeNewPairs += new_objects.len();
     }
     { // create new ones
 	for ( int x = new_objects.len()-1; x>=0; x -- ) {
@@ -800,10 +814,15 @@ void IVP_Mindist_Manager::recheck_ov_element(IVP_Real_Object *object, const Time
 	    for (int k = environment->collision_delegator_roots.len()-1; k>=0; k--){
 		IVP_Collision_Delegator_Root *cdr = environment->collision_delegator_roots.element_at(k);
 		IVP_Collision *coll = cdr->delegate_collisions_for_object(object, obj1);
-		if (coll) break;
+		if (coll) {
+		    if (profile) ++profile->target->wakeCreated;
+		    break;
+		}
 	    }
 	}
     }
+    if (profile && new_objects.len())
+        profile->target->wakeDelegate += profile->now() - delegateStart;
 }
 
  

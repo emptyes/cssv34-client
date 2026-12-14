@@ -145,6 +145,11 @@ public:
 	ClientPeak_t m_StartPeak = {};
 	ClientPeak_t m_ChangedPeak = {};
 	ClientPeak_t m_PhysicsPeak = {};
+	struct WakePeak_t
+	{
+		int frame, packetTick;
+		TimeDemoPhysics stats;
+	} m_WakePeak = {};
 	ClientPeak_t m_ReleasePeak = {};
 	TimeDemoMaterial *m_pMaterialTimer = nullptr;
 	TimeDemoMaterial m_MaterialFrame = {};

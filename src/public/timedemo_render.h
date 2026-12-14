@@ -5,7 +5,7 @@
 #include "timedemo_physics.h"
 
 // Optional engine/client interface. Bump the version if the layout changes.
-#define TIMEDEMO_RENDER_VERSION "TimeDemoRender015"
+#define TIMEDEMO_RENDER_VERSION "TimeDemoRender016"
 
 enum TimeDemoPass
 {
