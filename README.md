@@ -165,6 +165,11 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   time compare single-call jobs with valid cycle samples on either side of
   4 ms. Separate host wait and glyph lock overlap totals cover all stalled
   jobs, including those beyond the 12 detailed samples.
+  Queued creates count vertex shader, pixel shader and texture creation
+  requests inside measured render jobs. Each stall shows the most recent
+  job with requests if available. Zero frames back means the same job.
+  These timings include CPU work in the creation helpers and exclude other
+  threads. They cannot detect deferred driver compilation or prove causality.
   The device line records the swap effect,
   buffer count, presentation interval and windowed mode at peak API time.
   VPhysics reports cleanup, sleep processing, simulation and friction. IVP
@@ -178,7 +183,7 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   includes pair removal and delegation. New pairs count candidates submitted
   to the delegators, which may decline to create a collision. Nested work
   stays in the triggering stage. These times overlap the parent measurements.
-  Use matching engine, client, vphysics, materialsystem and vguimatsurface binaries.
+  Use matching engine, client, vphysics, materialsystem, shaderapidx9 and vguimatsurface binaries.
 
   With a matching material system, the `end` line shows the actual rendering mode
   (0 synchronous, 2 threaded) and the host time spent preparing, waiting for the

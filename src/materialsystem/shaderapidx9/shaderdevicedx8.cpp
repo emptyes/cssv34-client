@@ -9,7 +9,7 @@
 #include "locald3dtypes.h"
 
 #include "shaderdevicedx8.h"
-#include "timedemo_material.h"
+#include "timedemo_resources.h"
 #include "shaderapi/ishaderutil.h"
 #include "shaderapidx8_global.h"
 #include "filesystem.h"
@@ -3730,6 +3730,11 @@ void CShaderDeviceDx8::Present()
 	mark( &TimeDemoPresent::beginScene );
 	if ( timer )
 		++timer->swaps;
+}
+
+TimeDemoResources *TimeDemoResourceTarget()
+{
+	return s_PresentTarget ? &s_PresentTarget->resources : nullptr;
 }
 
 

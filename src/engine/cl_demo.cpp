@@ -1955,6 +1955,20 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 				m_GlyphPeakTick = packetTick;
 				m_GlyphDetails = g_TimeDemoRender.times.glyphs;
 			}
+			if ( frame > 0 && m_MaterialFrame.hasPrevious )
+			{
+				const TimeDemoQueueJob &job = m_MaterialFrame.previous;
+				const TimeDemoResources &r = job.stages.resources;
+				if ( r.vertex || r.pixel || r.textures )
+				{
+					++m_PresentStats.resourceJobs;
+					m_PresentStats.vertex += r.vertex;
+					m_PresentStats.pixel += r.pixel;
+					m_PresentStats.textures += r.textures;
+					m_PresentStats.resourceSeconds += r.seconds;
+					m_PresentStats.latest = { frame, job.packetTick, r };
+				}
+			}
 			if ( frame > 0 && m_MaterialFrame.hasPrevious && m_MaterialFrame.previous.stages.calls )
 			{
 				const TimeDemoQueueJob &job = m_MaterialFrame.previous;
@@ -1975,6 +1989,8 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 					const TimeDemoGlyphs &g = g_TimeDemoRender.times.glyphs;
 					const double waitOverlap = m_MaterialFrame.PresentOverlap();
 					const double glyphOverlap = m_MaterialFrame.PresentOverlap( g.lockStart, g.lockEnd );
+					if ( m_PresentStats.latest.frame == frame )
+						++m_PresentStats.slowWithResources;
 					m_PresentStats.stallWaitOverlap += waitOverlap;
 					m_PresentStats.stallGlyphOverlap += glyphOverlap;
 					// The outstanding job can overlap the host frame that joins it.
@@ -1982,7 +1998,8 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 						m_PresentStats.stalls[m_PresentStats.over4ms] = {
 							frame, job.packetTick, job.stages.api, m_MaterialFrame.wait, seconds,
 							waitOverlap, job.dispatch, job.execute,
-							g.lockEnd - g.lockStart, glyphOverlap, job.stages.calls, job.stages.apiCycles };
+							g.lockEnd - g.lockStart, glyphOverlap, job.stages.calls, job.stages.apiCycles,
+							m_PresentStats.latest };
 					++m_PresentStats.over4ms;
 				}
 				if ( job.stages.api > m_PresentStats.peak || m_PresentStats.jobs == 1 )
@@ -2259,6 +2276,9 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 		{
 			report( "Device Present: %d queued jobs, %d over 4 ms, peak %.3f ms at dem_tick %d\n",
 				m_PresentStats.jobs, m_PresentStats.over4ms, m_PresentStats.peak * 1000, m_PresentStats.peakTick );
+			report( "    queued creates: %d jobs, VS %d, PS %d, textures %d, %.3f ms total, %d stalled jobs with creates\n",
+				m_PresentStats.resourceJobs, m_PresentStats.vertex, m_PresentStats.pixel, m_PresentStats.textures,
+				m_PresentStats.resourceSeconds*1000, m_PresentStats.slowWithResources );
 			auto reportCycles = [&]( const char *group, const PresentStats_t::CycleSample &s )
 			{
 				if ( s.count )
@@ -2281,6 +2301,13 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 				s.packetTick, s.api*1000, s.frame, s.wait*1000, s.wall*1000 );
 			report( "    queue (ms): dispatch %.3f, execute %.3f, calls %d, longest API overlap with host wait %.3f\n",
 				s.dispatch*1000, s.execute*1000, s.calls, s.overlap*1000 );
+			if ( s.resources.frame )
+			{
+				const TimeDemoResources &r = s.resources.sample;
+				report( "    latest queued creates: %d host frames back, dem_tick %d, VS %d, PS %d, textures %d, %.3f ms, peak %s %.3f ms\n",
+					s.frame - s.resources.frame, s.resources.packetTick, r.vertex, r.pixel, r.textures,
+					r.seconds*1000, r.name, r.peak*1000 );
+			}
 			if ( s.apiCycles )
 				report( "    longest Present: render thread %.3f million cycles\n", s.apiCycles / 1e6 );
 			if ( s.glyphLock > 0 )

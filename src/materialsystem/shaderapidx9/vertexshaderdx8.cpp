@@ -24,6 +24,7 @@ typedef int SOCKET;
 
 #include "togl/rendermechanism.h"
 #include "vertexshaderdx8.h"
+#include "timedemo_resources.h"
 #include "tier1/utlsymbol.h"
 #include "tier1/utlvector.h"
 #include "tier1/utldict.h"
@@ -293,6 +294,7 @@ static void UnregisterPS( IDirect3DPixelShader9* pShader )
 //-----------------------------------------------------------------------------
 static HardwareShader_t CreateD3DVertexShader( DWORD *pByteCode, int numBytes, const char *pShaderName, char *debugLabel = NULL )
 {
+	CTimeDemoResource timing( &TimeDemoResources::vertex, pShaderName );
 	MEM_ALLOC_D3D_CREDIT();
 
 	if ( !pByteCode )
@@ -406,6 +408,7 @@ static ConVar mat_disable_ps_patch( "mat_disable_ps_patch", "0", FCVAR_ALLOWED_I
 //-----------------------------------------------------------------------------
 static HardwareShader_t CreateD3DPixelShader( DWORD *pByteCode, unsigned int nCentroidMask, int numBytes, const char* pShaderName, char *debugLabel = NULL )
 {
+	CTimeDemoResource timing( &TimeDemoResources::pixel, pShaderName );
 	MEM_ALLOC_D3D_CREDIT();
 	
 	if ( !pByteCode )

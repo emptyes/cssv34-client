@@ -9,6 +9,7 @@
 #define DISABLE_PROTECTED_THINGS
 #include "locald3dtypes.h"
 #include "texturedx8.h"
+#include "timedemo_resources.h"
 #include "shaderapidx8_global.h"
 #include "colorformatdx8.h"
 #include "shaderapi/ishaderutil.h"
@@ -147,6 +148,7 @@ static ImageFormat GetImageFormat( IDirect3DBaseTexture* pTexture )
 IDirect3DBaseTexture* CreateD3DTexture( int width, int height, int nDepth, 
 		ImageFormat dstFormat, int numLevels, int nCreationFlags, char *debugLabel )		// OK to skip the last param
 {
+	CTimeDemoResource timing( &TimeDemoResources::textures, debugLabel );
 	if ( nDepth <= 0 )
 	{
 		nDepth = 1;

@@ -150,12 +150,20 @@ public:
 	TimeDemoMaterial m_MaterialFrame = {};
 	struct PresentStats_t
 	{
+		struct ResourceJob
+		{
+			int frame, packetTick;
+			TimeDemoResources sample;
+		} latest;
+		int resourceJobs, vertex, pixel, textures, slowWithResources;
+		double resourceSeconds;
 		struct Stall
 		{
 			int frame, packetTick;
 			double api, wait, wall, overlap, dispatch, execute, glyphLock, glyphOverlap;
 			int calls;
 			unsigned long long apiCycles;
+			ResourceJob resources;
 		} stalls[12];
 		TimeDemoPresent peakDevice;
 		int jobs, over4ms, peakTick;
