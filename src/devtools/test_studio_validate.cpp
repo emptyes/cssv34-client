@@ -161,6 +161,16 @@ static TestModel BuildModel()
 	return m;
 }
 
+static void AddAnimSections( TestModel &m, int frames )
+{
+	int sections = m.AppendZero( 3 * sizeof( mstudioanimsections_t ) );
+	m.Hdr()->length = (int)m.data.size();
+	mstudioanimdesc_t *desc = m.Hdr()->pLocalAnimdesc( 0 );
+	desc->numframes = frames;
+	desc->sectionframes = 1;
+	desc->sectionindex = sections - m.Hdr()->localanimindex;
+}
+
 static void AddLocalHierarchy( TestModel &m, int frames, int start )
 {
 	int hierarchy = m.AppendZero( sizeof( mstudiolocalhierarchy_t ) );
@@ -206,6 +216,7 @@ int main()
 	};
 	const Variant variants[] =
 	{
+		{ "one full animation section and two extra sections", []( TestModel &m ) { AddAnimSections( m, 1 ); } },
 		{ "local hierarchy starting at the last frame", []( TestModel &m ) { AddLocalHierarchy( m, 1, 1 ); } },
 		{ "local hierarchy with a representable frame count", []( TestModel &m ) { AddLocalHierarchy( m, INT_MAX, 1 ); } },
 		// models/parachute/p_cosmos.mdl (from a server)
@@ -257,6 +268,8 @@ int main()
 		{ "attachment on a missing bone", []( TestModel &m ) { m.Hdr()->pLocalAttachment( 0 )->localbone = 1; } },
 		{ "too many bone controllers", []( TestModel &m ) { m.Hdr()->numbonecontrollers = MAXSTUDIOBONECTRLS + 1; } },
 		{ "too many pose parameters", []( TestModel &m ) { m.Hdr()->numlocalposeparameters = MAXSTUDIOPOSEPARAM + 1; } },
+		{ "animation section count overflow by one", []( TestModel &m ) { AddAnimSections( m, INT_MAX - 1 ); } },
+		{ "animation section count overflow by two", []( TestModel &m ) { AddAnimSections( m, INT_MAX ); } },
 		{ "local hierarchy frame count overflow", []( TestModel &m ) { AddLocalHierarchy( m, INT_MAX, 0 ); } },
 		{ "animation data for a missing bone", []( TestModel &m ) { ( (mstudioanim_t *)( (byte *)m.Hdr()->pLocalAnimdesc( 0 ) + m.Hdr()->pLocalAnimdesc( 0 )->animindex ) )->bone = 3; } },
 		{ "animation data outside the file", []( TestModel &m ) { m.Hdr()->pLocalAnimdesc( 0 )->animindex = 1 << 20; } },

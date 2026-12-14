@@ -75,11 +75,16 @@ private:
 	bool ValidateIKRule( const mstudioanimdesc_t *pDesc, const mstudioikrule_t *pRule );
 	bool ValidateHierarchy( const mstudioanimdesc_t *pDesc, const byte *pBase );
 	bool ValidateZeroFrames( const mstudioanimdesc_t *pDesc );
+	// Both the model and its external animation blocks use two extra sections.
+	static int SectionCount( const mstudioanimdesc_t *pDesc )
+	{
+		const int nFull = pDesc->numframes / pDesc->sectionframes;
+		return nFull > INT_MAX - 2 ? 0 : nFull + 2;
+	}
 	// Frames decoded from section s (mstudioanimdesc_t::pAnim): frame - s * sectionframes in a
 	// regular section; the last section holds only the last frame of the animation.
-	static int SectionFrames( const mstudioanimdesc_t *pDesc, int s )
+	static int SectionFrames( const mstudioanimdesc_t *pDesc, int s, int nSections )
 	{
-		int nSections = pDesc->numframes / pDesc->sectionframes + 2;
 		if ( s == nSections - 1 )
 			return 1;
 		int64 nLeft = (int64)pDesc->numframes - (int64)s * pDesc->sectionframes;
@@ -457,7 +462,9 @@ bool CStudioHdrValidator::ValidateAnims()
 
 		if ( pDesc->sectionframes > 0 )
 		{
-			int nSections = pDesc->numframes / pDesc->sectionframes + 2;
+			const int nSections = SectionCount( pDesc );
+			if ( !nSections )
+				return Fail( "animation sections", i );
 			if ( !Range( pDesc, pDesc->sectionindex, nSections, sizeof( mstudioanimsections_t ) ) )
 				return Fail( "animation sections", i );
 			for ( int s = 0; s < nSections; s++ )
@@ -466,7 +473,7 @@ bool CStudioHdrValidator::ValidateAnims()
 				if ( pSection->animblock < -1 || pSection->animblock >= MAX( h->numanimblocks, 1 ) )
 					return Fail( "animation section", i );
 				if ( pSection->animblock == 0 && pSection->animindex &&
-					!ValidateAnimData( pDesc, (const byte *)pDesc + pSection->animindex, SectionFrames( pDesc, s ) ) )
+					!ValidateAnimData( pDesc, (const byte *)pDesc + pSection->animindex, SectionFrames( pDesc, s, nSections ) ) )
 					return Fail( "animation section data", i );
 			}
 		}
@@ -499,11 +506,13 @@ bool CStudioHdrValidator::ValidateAnimBlock( int nBlock )
 		const mstudioanimdesc_t *pDesc = h->pLocalAnimdesc( i );
 		if ( pDesc->sectionframes > 0 )
 		{
-			int nSections = pDesc->numframes / pDesc->sectionframes + 2;
+			const int nSections = SectionCount( pDesc );
+			if ( !nSections )
+				return Fail( "animation sections", i );
 			for ( int s = 0; s < nSections; s++ )
 			{
 				const mstudioanimsections_t *pSection = pDesc->pSection( s );
-				if ( pSection->animblock == nBlock && !ValidateAnimData( pDesc, m_pBase + pSection->animindex, SectionFrames( pDesc, s ) ) )
+				if ( pSection->animblock == nBlock && !ValidateAnimData( pDesc, m_pBase + pSection->animindex, SectionFrames( pDesc, s, nSections ) ) )
 					return Fail( "animation section data", i );
 			}
 		}
