@@ -9,6 +9,9 @@
 #include "enginestats.h"
 #include "iprediction.h"
 #include "cl_demo.h"
+#include "tier0/valve_minmax_off.h"
+#include "timedemo_stats.h"
+#include "tier0/valve_minmax_on.h"
 #include "cl_demoactionmanager.h"
 #include "cl_pred.h"
 
@@ -2088,52 +2091,6 @@ void CDemoPlayer::MarkFrame( float flFPSVariability, double render, double clien
 }
 
 //-----------------------------------------------------------------------------
-// Frame time statistics of a timedemo. "1% low" is the average FPS of the slowest 1% of
-// the frames (the definition used by CapFrameX/PresentMon based tools).
-//-----------------------------------------------------------------------------
-struct TimeDemoFrameStats_t
-{
-	int		m_nFrames;
-	float	m_flLow1FPS;		// average FPS of the slowest 1% of frames
-	float	m_flLow01FPS;		// average FPS of the slowest 0.1% of frames
-	float	m_flP99MS;			// 99th percentile frame time, ms
-	float	m_flMaxMS;			// longest frame, ms
-};
-
-static int __cdecl CompareFrameTimesDescending( const float *a, const float *b )
-{
-	return ( *a < *b ) ? 1 : ( ( *a > *b ) ? -1 : 0 );
-}
-
-static bool ComputeTimeDemoFrameStats( const CUtlVector< float > &frameTimes, TimeDemoFrameStats_t &stats )
-{
-	memset( &stats, 0, sizeof( stats ) );
-	int nCount = frameTimes.Count();
-	if ( nCount < 2 )
-		return false;
-
-	CUtlVector< float > sorted;
-	sorted.CopyArray( frameTimes.Base(), nCount );
-	sorted.Sort( CompareFrameTimesDescending );
-
-	// Average FPS of the slowest fraction of the frames (at least one frame)
-	auto LowFPS = [&]( double flFraction ) -> float
-	{
-		int n = Max( 1, (int)( nCount * flFraction ) );
-		double flTotal = 0.0;
-		for ( int i = 0; i < n; i++ )
-			flTotal += sorted[i];
-		return flTotal > 0.0 ? (float)( n / flTotal ) : 0.0f;
-	};
-
-	stats.m_nFrames = nCount;
-	stats.m_flLow1FPS = LowFPS( 0.01 );
-	stats.m_flLow01FPS = LowFPS( 0.001 );
-	stats.m_flP99MS = sorted[ Min( nCount - 1, (int)( nCount * 0.01 ) ) ] * 1000.0f;
-	stats.m_flMaxMS = sorted[0] * 1000.0f;
-	return true;
-}
-
 // Entity stages are exclusive. Keep the inclusive total in the existing report.
 static double EntityTotal( const double *c )
 {
@@ -2346,7 +2303,8 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 	report ("%i frames %5.3f seconds %5.2f fps (%5.2f ms/f) %5.3f fps variability\n", frames, time, frames/time, 1000*time/frames, flVariability );
 
 	TimeDemoFrameStats_t frameStats;
-	bool bHaveFrameStats = ComputeTimeDemoFrameStats( m_TimeDemoFrameTimes, frameStats );
+	bool bHaveFrameStats = ComputeTimeDemoFrameStats( m_TimeDemoFrameTimes.Base(),
+		m_TimeDemoFrameTimes.Count(), frameStats );
 	if ( bHaveFrameStats )
 	{
 		report( "1%% low %5.2f fps, 0.1%% low %5.2f fps, 99th percentile %5.2f ms/f, max %5.2f ms/f\n",
