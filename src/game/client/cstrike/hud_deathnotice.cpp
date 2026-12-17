@@ -222,6 +222,17 @@ void CHudDeathNotice::Paint()
 	surface()->DrawSetTextFont( m_hTextFont );
 	surface()->DrawSetTextColor( m_clrCTText );
 
+	// The clan tag advances the cursor. Keep the two strings separate,
+	// but restore the font and colour only once per player after icons.
+	auto drawPlayer = [&]( const DeathNoticePlayer &player, int x, int y )
+	{
+		surface()->DrawSetTextColor( player.color );
+		surface()->DrawSetTextPos( x, y );
+		surface()->DrawSetTextFont( m_hTextFont );
+		surface()->DrawUnicodeString( player.wszClan );
+		surface()->DrawUnicodeString( player.wszName );
+	};
+
 	int dominationDrawWidth = scheme()->GetProportionalScaledValueEx( GetScheme(), DOMINATION_DRAW_WIDTH );
 	int dominationDrawHeight = scheme()->GetProportionalScaledValueEx( GetScheme(), DOMINATION_DRAW_HEIGHT );
 
@@ -300,18 +311,7 @@ void CHudDeathNotice::Paint()
 		// Only draw killers name if it wasn't a suicide
 		if ( !m_DeathNotices[i].iSuicide )
 		{
-			// Draw killer's clan
-			surface()->DrawSetTextColor( m_DeathNotices[i].Killer.color );
-			surface()->DrawSetTextPos( x, y );
-			surface()->DrawSetTextFont( m_hTextFont );
-			surface()->DrawUnicodeString( killer.wszClan );
-			surface()->DrawGetTextPos( x, y );
-
-			// Draw killer's name
-			surface()->DrawSetTextColor( m_DeathNotices[i].Killer.color );
-			surface()->DrawSetTextPos( x, y );
-			surface()->DrawSetTextFont( m_hTextFont );
-			surface()->DrawUnicodeString( killer.wszName );
+			drawPlayer( killer, x, y );
 			surface()->DrawGetTextPos( x, y );
 		}
 
@@ -328,18 +328,7 @@ void CHudDeathNotice::Paint()
 			x += iconHeadshotWide;
 		}
 
-		// Draw victims clan
-		surface()->DrawSetTextColor( m_DeathNotices[i].Victim.color );
-		surface()->DrawSetTextPos( x, y );
-		surface()->DrawSetTextFont( m_hTextFont );	//reset the font, draw icon can change it
-		surface()->DrawUnicodeString( victim.wszClan );
-		surface()->DrawGetTextPos( x, y );
-
-		// Draw victims name
-		surface()->DrawSetTextColor( m_DeathNotices[i].Victim.color );
-		surface()->DrawSetTextPos( x, y );
-		surface()->DrawSetTextFont( m_hTextFont );	//reset the font, draw icon can change it
-		surface()->DrawUnicodeString( victim.wszName );
+		drawPlayer( victim, x, y );
 	}
 
 	// Now retire any death notices that have expired
