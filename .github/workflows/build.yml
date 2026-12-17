@@ -40,6 +40,9 @@ jobs:
         sudo apt-get install -y --no-install-recommends g++ pkg-config libsdl2-dev libfreetype-dev \
           libfontconfig-dev libopenal-dev libjpeg-dev libpng-dev libcurl4-gnutls-dev libbz2-dev libedit-dev
 
+    - name: Offline client tests
+      run: sh src/devtools/test_client.sh
+
     # The checks of downloaded files must accept real content and reject broken files
     - name: File validation self-tests
       run: |
@@ -279,6 +282,10 @@ jobs:
         if ($LASTEXITCODE -ne 0) { throw "7z game failed" }
 
         cd ..
+
+    - name: Verify Windows x64 game archive
+      shell: pwsh
+      run: python src/devtools/check_win64_package.py src/cssv34_win64_optimized.zip $env:GITHUB_SHA
 
     # Builds of other branches are not released: keep them downloadable from the run page
     - name: Upload build
