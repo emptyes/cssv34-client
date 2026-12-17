@@ -1389,6 +1389,33 @@ bool bf_read::ReadString( char *pStr, int maxLen, bool bLine, int *pOutNumChars 
 
 	bool bTooSmall = false;
 	int iChar = 0;
+	// The bit offset stays constant across a string. Check the available
+	// whole bytes once. With a nonzero shift the last byte spans two bytes
+	// of input, both covered by GetNumBytesLeft().
+	if ( IsPC() && !bLine && m_iCurBit >= 0 && GetNumBitsLeft() >= 8 && maxLen > 0 )
+	{
+		const unsigned char *src = m_pData + ( m_iCurBit >> 3 );
+		const int shift = m_iCurBit & 7;
+		const int count = Min( GetNumBytesLeft(), maxLen - 1 );
+		while ( iChar < count )
+		{
+			const unsigned char ch = shift ?
+				( src[iChar] >> shift ) | ( src[iChar + 1] << ( 8 - shift ) ) : src[iChar];
+			if ( !ch )
+			{
+				m_iCurBit += ( iChar + 1 ) * 8;
+				pStr[iChar] = 0;
+				if ( pOutNumChars )
+					*pOutNumChars = iChar;
+				return !IsOverflowed();
+			}
+			pStr[iChar++] = ch;
+		}
+
+		// Still consume the delimiter or the rest of a truncated field.
+		m_iCurBit += iChar * 8;
+	}
+
 	while(1)
 	{
 		char val = ReadChar();
