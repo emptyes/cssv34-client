@@ -250,7 +250,15 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
 - Set "Command Line Arguments" to `-game cstrike -insecure -sw -dev -allowdebug` (feel free to add more such as `+sv_cheats 1`).
 - Press "Local Windows Debugger" at the top of Visual Studio to then launch the game and debug it.
 
-## Network bitstream tests
+## Offline client tests
+
+Run `sh src/devtools/test_client.sh` on Linux x86-64 with g++ and Python 3.
+It runs the v34 handshake, network bitstream and asset tests, then checks the
+IVP contact list when several pairs hash to the same slot or the table grows.
+The handshake test covers retries, a port or host change, manual reconnects
+and loopback replies. These checks use synthetic data and open no sockets.
+
+### Network bitstream tests
 
 On Linux x86-64, run `sh src/devtools/test_bitbuf.sh` from the repository root.
 It checks delta values, bit alignment, short buffers, overflow and block reads
