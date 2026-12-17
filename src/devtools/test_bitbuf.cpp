@@ -1,4 +1,4 @@
-// Compare the optimized Source delta reader with the wire format, one bit at a time.
+// Check Source delta values, block reads and string fields against the wire format.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -37,12 +37,69 @@ static void CheckDelta( const unsigned char *data, int offset, int end )
 	CHECK( actual.IsOverflowed() == reference.IsOverflowed() );
 }
 
+static void CheckString( const char *text, int offset )
+{
+	const char *str = text ? text : "";
+	const int length = (int)std::strlen( str );
+	const int bits = ( length + 1 ) * 8;
+	for ( int available : { bits + 16, bits, bits - 1, bits / 2 } )
+	{
+		alignas(4) unsigned char data[128], expected[128];
+		std::memset( data, 0xa5, sizeof( data ) );
+		std::memcpy( expected, data, sizeof( data ) );
+		const int end = offset + available;
+		bf_write out( data, sizeof( data ), end ), reference( expected, sizeof( expected ), end );
+		out.SeekToBit( offset );
+		reference.SeekToBit( offset );
+		for ( int i = 0; i <= length; ++i )
+			reference.WriteChar( str[i] );
+		CHECK( out.WriteString( text ) == ( available >= bits ) );
+		CHECK( out.IsOverflowed() == reference.IsOverflowed() );
+		CHECK( out.GetNumBitsWritten() == reference.GetNumBitsWritten() );
+		CHECK( std::memcmp( data, expected, sizeof( data ) ) == 0 );
+
+		for ( bool line : { false, true } )
+		{
+			// A short destination still consumes the entire field, including its delimiter.
+			const int field = line ? (int)std::strcspn( str, "\n" ) : length;
+			const bool overflow = available < ( field + 1 ) * 8;
+			const int chars = overflow ? available / 8 : field;
+			for ( int size = 1; size <= field + 2; ++size )
+			{
+				bf_read in( data, sizeof( data ), end );
+				CHECK( in.Seek( offset ) );
+				char result[128], want[128];
+				std::memset( result, 0x5a, sizeof( result ) );
+				std::memcpy( want, result, sizeof( result ) );
+				const int stored = chars < size ? chars : size - 1;
+				std::memcpy( want + 1, str, stored );
+				want[stored + 1] = 0;
+				int count = -1;
+				CHECK( in.ReadString( result + 1, size, line, &count ) == ( !overflow && chars < size ) );
+				CHECK( count == stored && in.IsOverflowed() == overflow );
+				CHECK( in.GetNumBitsRead() == ( overflow ? end : offset + ( field + 1 ) * 8 ) );
+				CHECK( std::memcmp( result, want, sizeof( result ) ) == 0 );
+			}
+		}
+	}
+}
+
 int main()
 {
 	std::mt19937 random( 34 );
 	alignas(4) unsigned char data[256] = {};
 	for ( int offset = 0; offset < 32; ++offset )
 	{
+		CheckString( nullptr, offset );
+		CheckString( "", offset );
+		CheckString( "a", offset );
+		CheckString( "ab", offset );
+		CheckString( "abc", offset );
+		CheckString( "\nnext", offset );
+		alignas(4) const char text[] = "1234\x80\xffplayer\nsecond line and another full block";
+		for ( int pad = 0; pad < 4; ++pad )
+			CheckString( text + pad, offset );
+
 		for ( int i = 0; i < 2048; ++i )
 		{
 			const unsigned value = i < 32 ? (unsigned)i : ( i == 32 ? ~0u : random() );
@@ -84,5 +141,5 @@ int main()
 			CHECK( std::memcmp( bytes, expected, sizeof( bytes ) ) == 0 );
 		}
 	}
-	std::puts( "bitbuf: delta values, offsets, short tails and byte copies OK" );
+	std::puts( "bitbuf: delta values, offsets, short tails, byte copies and strings OK" );
 }
