@@ -26,8 +26,7 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-const int DOMINATION_DRAW_HEIGHT = 20;
-const int DOMINATION_DRAW_WIDTH = 20;
+const int DOMINATION_DRAW_SIZE = 20;
 
 static ConVar hud_deathnotice_time( "hud_deathnotice_time", "6", 0 );
 
@@ -233,23 +232,24 @@ void CHudDeathNotice::Paint()
 		surface()->DrawUnicodeString( player.wszName );
 	};
 
-	int dominationDrawWidth = scheme()->GetProportionalScaledValueEx( GetScheme(), DOMINATION_DRAW_WIDTH );
-	int dominationDrawHeight = scheme()->GetProportionalScaledValueEx( GetScheme(), DOMINATION_DRAW_HEIGHT );
-
-	int iconHeadshotWide;
-	int iconHeadshotTall;
-
-	if( m_iconD_headshot->bRenderUsingFont )
+	auto getIconSize = []( CHudTexture *icon, int &wide, int &tall )
 	{
-		iconHeadshotWide = surface()->GetCharacterWidth( m_iconD_headshot->hFont, m_iconD_headshot->cCharacterInFont );
-		iconHeadshotTall = surface()->GetFontTall( m_iconD_headshot->hFont );
-	}
-	else
-	{
-		float scale = ( (float)ScreenHeight() / 480.0f );	//scale based on 640x480
-		iconHeadshotWide = (int)( scale * (float)m_iconD_headshot->Width() );
-		iconHeadshotTall = (int)( scale * (float)m_iconD_headshot->Height() );
-	}
+		if ( icon->bRenderUsingFont )
+		{
+			wide = surface()->GetCharacterWidth( icon->hFont, icon->cCharacterInFont );
+			tall = surface()->GetFontTall( icon->hFont );
+		}
+		else
+		{
+			const float scale = (float)ScreenHeight() / 480.0f;
+			wide = (int)( scale * icon->Width() );
+			tall = (int)( scale * icon->Height() );
+		}
+	};
+
+	// Measure optional icons on first use in this paint only.
+	int dominationSize = -1;
+	int iconHeadshotWide = -1, iconHeadshotTall = 0;
 
 	int iCount = m_DeathNotices.Count();
 	for ( int i = 0; i < iCount; i++ )
@@ -262,20 +262,12 @@ void CHudDeathNotice::Paint()
 		const DeathNoticePlayer &killer = m_DeathNotices[i].Killer;
 		int y = yStart + (m_flLineHeight * i);
 
-		int iconWide;
-		int iconTall;
-
-		if( icon->bRenderUsingFont )
-		{
-			iconWide = surface()->GetCharacterWidth( icon->hFont, icon->cCharacterInFont );
-			iconTall = surface()->GetFontTall( icon->hFont );
-		}
-		else
-		{
-			float scale = ( (float)ScreenHeight() / 480.0f );	//scale based on 640x480
-			iconWide = (int)( scale * (float)icon->Width() );
-			iconTall = (int)( scale * (float)icon->Height() );
-		}
+		int iconWide, iconTall;
+		getIconSize( icon, iconWide, iconTall );
+		if ( m_DeathNotices[i].bHeadshot && iconHeadshotWide < 0 )
+			getIconSize( m_iconD_headshot, iconHeadshotWide, iconHeadshotTall );
+		if ( m_DeathNotices[i].iDominationImageId >= 0 && dominationSize < 0 )
+			dominationSize = scheme()->GetProportionalScaledValueEx( GetScheme(), DOMINATION_DRAW_SIZE );
 
 		int x = 0;
 		if ( m_bRightJustify )
@@ -296,7 +288,7 @@ void CHudDeathNotice::Paint()
 
 			if (m_DeathNotices[i].iDominationImageId >= 0)
 			{				
-				x -= dominationDrawWidth;
+				x -= dominationSize;
 			}
 		}
 
@@ -304,8 +296,8 @@ void CHudDeathNotice::Paint()
 		{			
 			surface()->DrawSetTexture(m_DeathNotices[i].iDominationImageId);
 			surface()->DrawSetColor(m_DeathNotices[i].Killer.color);
-			surface()->DrawTexturedRect( x, y, x + dominationDrawWidth, y + dominationDrawHeight );
-			x += dominationDrawWidth;
+			surface()->DrawTexturedRect( x, y, x + dominationSize, y + dominationSize );
+			x += dominationSize;
 		}
 		
 		// Only draw killers name if it wasn't a suicide
