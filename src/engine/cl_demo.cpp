@@ -2520,8 +2520,13 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 		}
 	}
 	report( "=== End timedemo run %u ===\n", run );
-	bool bFileExists = g_pFileSystem->FileExists( "SourceBench.csv" );
-	FileHandle_t fileHandle = g_pFileSystem->Open( "SourceBench.csv", "a+" );
+	// Append in binary mode so newlines inside quoted fields survive on Windows.
+#ifdef _WIN32
+	const char *lineEnd = "\r\n";
+#else
+	const char *lineEnd = "\n";
+#endif
+	FileHandle_t fileHandle = g_pFileSystem->Open( "SourceBench.csv", "ab" );
 	if ( !fileHandle )
 	{
 		Warning( "Timedemo: cannot append to SourceBench.csv\n" );
@@ -2533,7 +2538,7 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 
 	const MaterialSystem_Config_t &config = materials->GetCurrentConfigForVideoCard();
 
-	if( !bFileExists )
+	if ( !g_pFileSystem->Size( fileHandle ) )
 	{
 		g_pFileSystem->FPrintf( fileHandle, "demofile," );
 		g_pFileSystem->FPrintf( fileHandle, "fps," );
@@ -2565,7 +2570,7 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 		g_pFileSystem->FPrintf( fileHandle, "0.1%% low fps," );
 		g_pFileSystem->FPrintf( fileHandle, "p99 frametime ms," );
 		g_pFileSystem->FPrintf( fileHandle, "max frametime ms," );
-		g_pFileSystem->FPrintf( fileHandle, "\n" );
+		g_pFileSystem->FPrintf( fileHandle, "%s", lineEnd );
 	}
 
 	ConVarRef mat_vsync( "mat_vsync" );
@@ -2578,10 +2583,30 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 	ConVarRef mat_reduceparticles( "mat_reduceparticles" );
 	ConVarRef r_dopixelvisibility( "r_dopixelvisibility" );
 
-	g_pFileSystem->Seek( fileHandle, 0, FILESYSTEM_SEEK_TAIL );
+	// The executable path in GetCmdLine is usually already in quotes.
+	// Keep the original text, including any quotes, inside one CSV field.
+	CUtlBuffer field;
+	auto writeText = [&]( const char *text )
+	{
+		field.Clear();
+		const bool quote = strpbrk( text, ",\"\r\n" ) != nullptr;
+		if ( quote )
+			field.PutChar( '"' );
+		for ( ; *text; ++text )
+		{
+			if ( *text == '"' )
+				field.PutChar( '"' );
+			field.PutChar( *text );
+		}
+		if ( quote )
+			field.PutChar( '"' );
+		field.PutChar( ',' );
+		g_pFileSystem->Write( field.Base(), field.TellPut(), fileHandle );
+	};
+
 	MaterialAdapterInfo_t info;
 	materials->GetDisplayAdapterInfo( materials->GetCurrentAdapter(), info );
-	g_pFileSystem->FPrintf( fileHandle, "%s,", m_DemoFile.m_szFileName );
+	writeText( m_DemoFile.m_szFileName );
 	g_pFileSystem->FPrintf( fileHandle, "%5.1f,", frames/time );
 	g_pFileSystem->FPrintf( fileHandle, "%5.1f,", flVariability );
 	g_pFileSystem->FPrintf( fileHandle, "%5.1f,", time );
@@ -2592,9 +2617,9 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 	g_pFileSystem->FPrintf( fileHandle, "%s,", mat_vsync.GetBool() ? "on" : "off" );
 	g_pFileSystem->FPrintf( fileHandle, "%d,", mat_antialias.GetInt() );
 	g_pFileSystem->FPrintf( fileHandle, "%d,", mat_forceaniso.GetInt() );
-	g_pFileSystem->FPrintf( fileHandle, "%s,", COM_DXLevelToString( g_pMaterialSystemHardwareConfig->GetDXSupportLevel() ) );
-	g_pFileSystem->FPrintf( fileHandle, "%s,", CommandLine()->GetCmdLine() );
-	g_pFileSystem->FPrintf( fileHandle, "%s,", info.m_pDriverName );
+	writeText( COM_DXLevelToString( g_pMaterialSystemHardwareConfig->GetDXSupportLevel() ) );
+	writeText( CommandLine()->GetCmdLine() );
+	writeText( info.m_pDriverName );
 	g_pFileSystem->FPrintf( fileHandle, "0x%x,", info.m_VendorID );
 	g_pFileSystem->FPrintf( fileHandle, "0x%x,", info.m_DeviceID );
 
@@ -2607,14 +2632,13 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 	g_pFileSystem->FPrintf( fileHandle, "%s,", r_dopixelvisibility.GetBool() ? "on" : "off" );
 	g_pFileSystem->FPrintf( fileHandle, "%s,", CommandLine()->CheckParm( "-nulldevice" ) ? "yes" : "no" );
 
-	int itimedemo_comment = CommandLine()->FindParm( "-timedemo_comment" );
-	const char *timedemo_comment = itimedemo_comment ? CommandLine()->GetParm( itimedemo_comment + 1 ) : "";
-	g_pFileSystem->FPrintf( fileHandle, "%s,", timedemo_comment );
+	const int comment = CommandLine()->FindParm( "-timedemo_comment" );
+	writeText( comment && comment + 1 < CommandLine()->ParmCount() ? CommandLine()->GetParm( comment + 1 ) : "" );
 	g_pFileSystem->FPrintf( fileHandle, "%5.1f,", frameStats.m_flLow1FPS );
 	g_pFileSystem->FPrintf( fileHandle, "%5.1f,", frameStats.m_flLow01FPS );
 	g_pFileSystem->FPrintf( fileHandle, "%5.2f,", frameStats.m_flP99MS );
 	g_pFileSystem->FPrintf( fileHandle, "%5.2f,", frameStats.m_flMaxMS );
-	g_pFileSystem->FPrintf( fileHandle, "\n" );
+	g_pFileSystem->FPrintf( fileHandle, "%s", lineEnd );
 	g_pFileSystem->Close( fileHandle );
 }
 

@@ -81,7 +81,9 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
     Whether it is faster depends on the GPU and driver: compare both with `timedemo`.
 - **Benchmarking.** `timedemo <demo>` prints, besides the average FPS, the 1% and 0.1% low FPS
   (average FPS of the slowest 1% / 0.1% of frames), the 99th percentile and the longest frame time.
-  The same values are appended to `SourceBench.csv` (delete an old file so its header gets the new columns).
+  The same values are appended to `SourceBench.csv`. Fields such as the command line and
+  `-timedemo_comment` use CSV quoting. New and empty files get a header. Earlier rows
+  are left intact. To start a new series with the current header, rename the old file.
   The console also lists up to five slowest complete frames, numbered from 1 after warm-up,
   with the playback tick and time spent in rendering, client processing, client DLL updates
   and audio. These are elapsed times on the host thread, including waits. They cover only
