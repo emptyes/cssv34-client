@@ -767,28 +767,24 @@ bool bf_write::WriteBytes( const void *pBuf, int nBytes )
 
 bool bf_write::WriteString(const char *pStr)
 {
-	// WriteBits handles unaligned destinations too. Only use it when the
-	// whole string fits, since a short write must keep the bytes that fit.
-	if ( IsPC() && pStr && *pStr && m_iCurBit >= 0 && GetNumBitsLeft() >= 8 )
+	if ( pStr && *pStr )
 	{
-		const size_t bytes = strlen( pStr ) + 1;
-		if ( bytes <= (size_t)GetNumBytesLeft() )
-			return WriteBytes( pStr, (int)bytes );
-	}
+		// WriteBits starts copying whole words at four bytes including the
+		// terminator. Keep short strings and partial writes on the byte path.
+		if ( IsPC() && pStr[1] && pStr[2] && m_iCurBit >= 0 && GetNumBitsLeft() >= 32 )
+		{
+			const size_t bytes = strlen( pStr ) + 1;
+			if ( bytes <= (size_t)GetNumBytesLeft() )
+				return WriteBytes( pStr, (int)bytes );
+		}
 
-	if(pStr)
-	{
 		do
 		{
-			WriteChar( *pStr );
-			++pStr;
-		} while( *(pStr-1) != 0 );
-	}
-	else
-	{
-		WriteChar( 0 );
+			WriteByte( (unsigned char)*pStr++ );
+		} while ( *pStr );
 	}
 
+	WriteByte( 0 );
 	return !IsOverflowed();
 }
 
