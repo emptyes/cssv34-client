@@ -767,6 +767,15 @@ bool bf_write::WriteBytes( const void *pBuf, int nBytes )
 
 bool bf_write::WriteString(const char *pStr)
 {
+	// WriteBits handles unaligned destinations too. Only use it when the
+	// whole string fits, since a short write must keep the bytes that fit.
+	if ( IsPC() && pStr && *pStr && m_iCurBit >= 0 && GetNumBitsLeft() >= 8 )
+	{
+		const size_t bytes = strlen( pStr ) + 1;
+		if ( bytes <= (size_t)GetNumBytesLeft() )
+			return WriteBytes( pStr, (int)bytes );
+	}
+
 	if(pStr)
 	{
 		do
