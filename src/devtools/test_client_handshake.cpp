@@ -39,6 +39,19 @@ int main()
 	CHECK( !h.Matches( nextHost ) && !h.Matches( server ) && h.Matches( nextPort ) );
 	CHECK( h.AwaitingChallenge() && !h.SentConnect() );
 
+	// Changing just the port must also discard a pending accept, even
+	// when it crossed a timed retry on the previous port.
+	h.MarkConnectSent();
+	h.RequestChallenge( nextPort );
+	CHECK( h.SentConnect() && h.AwaitingChallenge() );
+	h.RequestChallenge( server );
+	CHECK( h.Matches( server ) && !h.Matches( nextPort ) );
+	CHECK( h.AwaitingChallenge() && !h.SentConnect() );
+	h.MarkConnectSent();
+	h.RequestChallenge( nextPort );
+	CHECK( h.Matches( nextPort ) && !h.Matches( server ) );
+	CHECK( h.AwaitingChallenge() && !h.SentConnect() );
+
 	// A manual reconnect starts a new session, even at the same address.
 	h.MarkConnectSent();
 	h.Reset();
