@@ -25,6 +25,14 @@
 - Install full version of Visual Studio 2026/2022 with MSVC v145/v143 and latest version of Windows SDK.
 - Install [Python 3](https://python.org/downloads) and add it to Path.
 - Follow [common build instructions](#common-build-instructions-for-all-os).
+### Checking the Windows x64 package
+
+Run `python src/devtools/check_win64_package.py <game.zip> <full-commit-id>` from the
+checkout used for the build. Pass the inner `cssv34_win64_optimized.zip` from Actions.
+The check reads the archive without loading the DLLs. It checks ZIP integrity, required
+files, AMD64 headers, the revision embedded in the engine and the timedemo interface
+names shared by the engine, client, physics and renderer. It needs only Python 3.
+
 # Common build instructions (For all OS)
 Using a WAF build system you need to install python. I've recommend to use Python 3.
 
