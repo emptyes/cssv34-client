@@ -1,0 +1,81 @@
+=== Timedemo build f2c294dd11e78ef5b9796a53d5b8da35c450955a, process run 1, demo heavy01.dem ===
+profiling: detailed
+host mean (us): 18668 frames, wall 1055.81, render 836.59, client 58.01, cl_dll 6.83, sound 45.81
+18668 frames 19.712 seconds 947.02 fps ( 1.06 ms/f) 119.468 fps variability
+1% low 392.13 fps, 0.1% low 118.83 fps, 99th percentile  1.72 ms/f, max 63.45 ms/f
+Device Present: 18668 queued jobs, 6 over 4 ms, peak 55.771 ms at dem_tick 758
+queued creates: 1 jobs, VS 2, PS 1, textures 0, 0.056 ms total, 0 stalled jobs with creates
+Present returns (ms): 18667 intervals, mean 1.056, over 4 ms 12, peak 64.244 (gap 8.473, API 55.771), host frame 677, job dem_tick 758
+single Present <=4 ms: 18662 samples, mean 0.142 ms, 0.163 million render thread cycles
+single Present >4 ms: 6 samples, mean 14.291 ms, 0.198 million render thread cycles
+all stalled jobs: longest Present overlap totals (ms): host wait 84.027, glyph lock 0.000
+peak device: windowed 0, 9Ex 0, buffers 1, swap effect 1, interval 0x80000000
+Present stall: job dem_tick 758 API 55.771 ms, host frame 677 wait 61.710 ms, wall 63.447 ms
+queue (ms): dispatch 0.009, execute 63.356, calls 1, longest API overlap with host wait 55.771
+previous Present (ms): API 0.123, gap to stalled call 8.473
+longest Present: render thread 0.221 million cycles
+Present stall: job dem_tick 1239 API 6.299 ms, host frame 1158 wait 6.100 ms, wall 6.890 ms
+queue (ms): dispatch 0.009, execute 6.762, calls 1, longest API overlap with host wait 6.085
+previous Present (ms): API 0.166, gap to stalled call 1.145
+longest Present: render thread 0.171 million cycles
+Present stall: job dem_tick 4258 API 4.129 ms, host frame 4166 wait 3.440 ms, wall 4.540 ms
+queue (ms): dispatch 0.015, execute 4.531, calls 1, longest API overlap with host wait 3.423
+previous Present (ms): API 0.135, gap to stalled call 1.219
+longest Present: render thread 0.179 million cycles
+Present stall: job dem_tick 5882 API 6.467 ms, host frame 5790 wait 6.521 ms, wall 7.465 ms
+queue (ms): dispatch 0.010, execute 7.404, calls 1, longest API overlap with host wait 6.467
+previous Present (ms): API 0.151, gap to stalled call 1.958
+longest Present: render thread 0.274 million cycles
+Present stall: job dem_tick 10025 API 7.287 ms, host frame 9920 wait 6.948 ms, wall 8.173 ms
+queue (ms): dispatch 0.011, execute 8.014, calls 1, longest API overlap with host wait 6.931
+previous Present (ms): API 0.133, gap to stalled call 1.709
+longest Present: render thread 0.180 million cycles
+Present stall: job dem_tick 12888 API 5.790 ms, host frame 12772 wait 5.359 ms, wall 6.259 ms
+queue (ms): dispatch 0.009, execute 6.228, calls 1, longest API overlap with host wait 5.349
+previous Present (ms): API 0.118, gap to stalled call 0.802
+longest Present: render thread 0.165 million cycles
+Round frame 3897 dem_tick 3981 (ms): wall 2.874, round_start 0.422, props 0.381, release 0.610, 14 bodies, 224 parts, detach 0.202, destroy 0.237
+Round frame 7889 dem_tick 7990 (ms): wall 2.461, round_start 0.409, props 0.371, release 0.000, 0 bodies, 0 parts, detach 0.000, destroy 0.000
+Round frame 12021 dem_tick 12133 (ms): wall 2.319, round_start 0.400, props 0.360, release 0.000, 0 bodies, 0 parts, detach 0.000, destroy 0.000
+Round frame 14915 dem_tick 15050 (ms): wall 2.374, round_start 0.397, props 0.360, release 0.486, 10 bodies, 160 parts, detach 0.292, destroy 0.075
+Round frame 18586 dem_tick 18730 (ms): wall 2.741, round_start 0.563, props 0.523, release 0.447, 16 bodies, 256 parts, detach 0.191, destroy 0.143
+Render glyph misses peak 9.152 ms at dem_tick 11914
+glyphs (ms): 5 raster 0.212, 5 uploads 8.937 (downloads 5, material lock 8.925)
+longest raster: Verdana #169 height 21 U+30C6 0.077 ms, longest upload: Verdana #169 first U+30C6 count 1 8.930 ms
+frame 677 tick 778: 63.447 ms (render 63.007, client 0.111, cl_dll 0.010, sound 0.159)
+glyph misses (ms): client 0.000, render 0.000
+dem_tick 762: start 0.413, world_list 0.057, world 0.127, entity_list 0.028, opaque 0.284, translucent 0.015
+shadows 0.100, lightmaps 0.000, effects 0.000, vgui 0.145, swap 0.000, end 61.726, other 0.112
+end mode 2: prepare 0.000, wait 61.710, complete 0.004, begin_queue 0.002, submit 0.008, tail 0.000
+previous job dem_tick 758: dispatch 0.009, execute 63.356 (present 55.775)
+present stages: swaps 1, calls 1, lock 0.000, flush 0.000, end_scene 0.000, prepare 0.001, api 55.771, cleanup 0.002, begin_scene 0.001
+frame 11809 tick 11910: 10.302 ms (render 10.076, client 0.056, cl_dll 0.005, sound 0.135)
+glyphs (ms): 5 raster 0.212, 5 uploads 8.937 (downloads 5, material lock 8.925)
+longest raster: Verdana #169 height 21 U+30C6 0.077 ms, longest upload: Verdana #169 first U+30C6 count 1 8.930 ms
+glyph misses (ms): client 0.000, render 9.152
+dem_tick 11914: start 0.398, world_list 0.045, world 0.055, entity_list 0.018, opaque 0.050, translucent 0.019
+shadows 0.007, lightmaps 0.001, effects 0.000, vgui 0.188, swap 0.000, end 0.009, other 0.130
+end mode 2: prepare 0.005, wait 0.000, complete 0.001, begin_queue 0.001, submit 0.001, tail 0.000
+previous job dem_tick 11914: dispatch 0.005, execute 9.889 (present 3.904)
+present stages: swaps 1, calls 1, lock 0.000, flush 0.000, end_scene 0.000, prepare 0.002, api 3.900, cleanup 0.002, begin_scene 0.001
+=== End timedemo run 1 ===
+
+=== Timedemo build f2c294dd11e78ef5b9796a53d5b8da35c450955a, process run 2, demo heavy01.dem ===
+profiling: detailed
+host mean (us): 18668 frames, wall 1054.36, render 832.50, client 59.12, cl_dll 6.77, sound 46.20
+18668 frames 19.684 seconds 948.38 fps ( 1.05 ms/f) 112.969 fps variability
+1% low 552.75 fps, 0.1% low 451.10 fps, 99th percentile  1.67 ms/f, max  2.90 ms/f
+Device Present: 18668 queued jobs, 0 over 4 ms, peak 0.524 ms at dem_tick 758
+queued creates: 0 jobs, VS 0, PS 0, textures 0, 0.000 ms total, 0 stalled jobs with creates
+Present returns (ms): 18667 intervals, mean 1.054, over 4 ms 0, peak 3.017 (gap 2.848, API 0.169), host frame 18587, job dem_tick 18730
+single Present <=4 ms: 18668 samples, mean 0.133 ms, 0.162 million render thread cycles
+peak device: windowed 0, 9Ex 0, buffers 1, swap effect 1, interval 0x80000000
+Round frame 3897 dem_tick 3981 (ms): wall 2.903, round_start 0.637, props 0.597, release 0.420, 14 bodies, 224 parts, detach 0.162, destroy 0.105
+Round frame 7889 dem_tick 7990 (ms): wall 2.362, round_start 0.465, props 0.427, release 0.000, 0 bodies, 0 parts, detach 0.000, destroy 0.000
+Round frame 12021 dem_tick 12133 (ms): wall 2.147, round_start 0.463, props 0.422, release 0.000, 0 bodies, 0 parts, detach 0.000, destroy 0.000
+Round frame 14915 dem_tick 15050 (ms): wall 2.503, round_start 0.403, props 0.365, release 0.434, 10 bodies, 160 parts, detach 0.161, destroy 0.083
+Round frame 18586 dem_tick 18730 (ms): wall 2.703, round_start 0.571, props 0.532, release 0.582, 16 bodies, 256 parts, detach 0.282, destroy 0.120
+Render glyph misses peak 0.151 ms at dem_tick 12456
+glyphs (ms): 3 raster 0.120, 3 uploads 0.029 (downloads 3, material lock 0.019)
+longest raster: Verdana #122 height 16 U+30B9 0.066 ms, longest upload: Verdana #122 first U+30B9 count 1 0.026 ms
+=== End timedemo run 2 ===
