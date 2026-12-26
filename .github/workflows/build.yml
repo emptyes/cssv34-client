@@ -14,6 +14,10 @@ on:
         type: choice
         options: [optimize, 'off', instrument]
         default: optimize
+      heavy01:
+        description: 'Separate offline heavy01 launcher and benchmark script for an existing game folder'
+        type: boolean
+        default: false
       pgo_modules:
         description: 'PGO optimize: only these modules (names of the .pgd files, comma separated; empty = all)'
         type: string
@@ -100,6 +104,10 @@ jobs:
     - uses: actions/checkout@v4
       with:
         submodules: recursive
+
+    - name: Test heavy01 runner
+      if: inputs.heavy01
+      run: python bench/test_heavy01.py
 
     - name: Set up MSVC environment
       uses: ilammy/msvc-dev-cmd@v1
@@ -296,6 +304,23 @@ jobs:
           src/cssv34_win64_optimized.zip
           src/cssv34_win64_pdb.7z
           src/cssv34_win64_pgd.7z
+        if-no-files-found: error
+        retention-days: 14
+
+    - name: Prepare offline heavy01 launcher
+      if: inputs.heavy01
+      shell: pwsh
+      run: |
+        New-Item -ItemType Directory -Path heavy01 | Out-Null
+        Copy-Item win64_build/hl2_launcher.exe heavy01/heavy01_launcher.exe
+        Get-Content bench/heavy01.cmd | Set-Content -Encoding ascii heavy01/heavy01.cmd
+
+    - name: Upload offline heavy01 launcher
+      if: inputs.heavy01
+      uses: actions/upload-artifact@v4
+      with:
+        name: cssv34_heavy01_${{ github.sha }}
+        path: heavy01/
         if-no-files-found: error
         retention-days: 14
 
