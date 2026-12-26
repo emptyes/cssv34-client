@@ -1,0 +1,178 @@
+=== Timedemo build f2c294dd11e78ef5b9796a53d5b8da35c450955a, process run 1, demo heavy01.dem ===
+CSV: flashlight shadows on, series order 1
+interfaces: TimeDemoRender018 client 1 surface 1, TimeDemoMaterial005 connected 1, learned model requests 0
+profiling: detailed
+host mean (us): 18668 frames, wall 1095.32, render 830.10, client 133.99, cl_dll 6.28, sound 41.70
+render mean (us): start 292.23, world+list 110.71, opaque 69.92, translucent 28.23, vgui 148.61, end 25.60 (wait 17.19)
+vgui mean (us): simulate 19.84, paint 128.77
+paint mean (us): UI 22.02, client 102.18, tools 2.80, other 1.77
+start mean (us): lock 0.10, interpolate 1.13, view 11.08, animations 27.63, changed 7.70, simulate 99.95, physics 69.47, bones 26.38, effects 29.82, particles 16.06, visible 2.24
+simulate mean (us): client thinks 82.73, entities and setup 17.22
+queue mean (us): execute 720.87 (Present API 157.95)
+18668 frames 20.450 seconds 912.88 fps ( 1.10 ms/f) 106.740 fps variability
+1% low 209.14 fps, 0.1% low 69.79 fps, 99th percentile  1.85 ms/f, max 66.06 ms/f
+Device Present: 18668 queued jobs, 7 over 4 ms, peak 59.706 ms at dem_tick 758
+queued creates: 1 jobs, VS 2, PS 1, textures 0, 0.309 ms total, 0 stalled jobs with creates
+Present returns (ms): 18667 intervals, mean 1.095, over 4 ms 74, peak 66.646 (gap 6.940, API 59.706), host frame 677, job dem_tick 758
+single Present <=4 ms: 18661 samples, mean 0.153 ms, 0.179 million render thread cycles
+single Present >4 ms: 7 samples, mean 13.528 ms, 0.187 million render thread cycles
+all stalled jobs: longest Present overlap totals (ms): host wait 88.455, glyph lock 0.000
+peak device: windowed 0, 9Ex 1, buffers 1, swap effect 1, interval 0x80000000
+Present stall: job dem_tick 758 API 59.706 ms, host frame 677 wait 64.543 ms, wall 66.064 ms
+queue (ms): dispatch 0.010, execute 65.870, calls 1, longest API overlap with host wait 59.706
+previous Present (ms): API 0.159, gap to stalled call 6.940
+longest Present: render thread 0.177 million cycles
+Present stall: job dem_tick 1239 API 6.649 ms, host frame 1158 wait 6.507 ms, wall 7.314 ms
+queue (ms): dispatch 0.012, execute 7.397, calls 1, longest API overlap with host wait 6.498
+previous Present (ms): API 0.144, gap to stalled call 1.147
+longest Present: render thread 0.214 million cycles
+Present stall: job dem_tick 4258 API 4.373 ms, host frame 4166 wait 3.441 ms, wall 4.811 ms
+queue (ms): dispatch 0.009, execute 4.792, calls 1, longest API overlap with host wait 3.431
+previous Present (ms): API 0.150, gap to stalled call 1.171
+longest Present: render thread 0.183 million cycles
+Present stall: job dem_tick 5882 API 6.754 ms, host frame 5790 wait 6.343 ms, wall 7.642 ms
+queue (ms): dispatch 0.008, execute 7.451, calls 1, longest API overlap with host wait 6.334
+previous Present (ms): API 0.144, gap to stalled call 1.580
+longest Present: render thread 0.173 million cycles
+Present stall: job dem_tick 11914 API 4.346 ms, host frame 11809 wait 0.000 ms, wall 11.104 ms
+queue (ms): dispatch 0.006, execute 10.046, calls 1, longest API overlap with host wait 0.000
+previous Present (ms): API 0.145, gap to stalled call 20.761
+longest Present: render thread 0.213 million cycles
+Present stall: job dem_tick 12888 API 6.025 ms, host frame 12772 wait 5.655 ms, wall 6.560 ms
+queue (ms): dispatch 0.011, execute 6.507, calls 1, longest API overlap with host wait 5.647
+previous Present (ms): API 0.149, gap to stalled call 0.597
+longest Present: render thread 0.173 million cycles
+Present stall: job dem_tick 18149 API 6.839 ms, host frame 18005 wait 7.384 ms, wall 8.080 ms
+queue (ms): dispatch 0.011, execute 7.989, calls 1, longest API overlap with host wait 6.839
+previous Present (ms): API 0.167, gap to stalled call 1.291
+longest Present: render thread 0.175 million cycles
+Round frame 3897 dem_tick 3981 (ms): wall 5.706, round_start 0.451, props 0.399, release 0.462, 14 bodies, 224 parts, detach 0.199, destroy 0.117
+Round frame 7889 dem_tick 7990 (ms): wall 2.562, round_start 0.404, props 0.366, release 0.000, 0 bodies, 0 parts, detach 0.000, destroy 0.000
+Round frame 12021 dem_tick 12133 (ms): wall 2.334, round_start 0.456, props 0.414, release 0.000, 0 bodies, 0 parts, detach 0.000, destroy 0.000
+Round frame 14915 dem_tick 15050 (ms): wall 2.741, round_start 0.548, props 0.503, release 0.514, 10 bodies, 160 parts, detach 0.225, destroy 0.146
+Round frame 18586 dem_tick 18730 (ms): wall 2.827, round_start 0.450, props 0.408, release 0.578, 16 bodies, 256 parts, detach 0.257, destroy 0.165
+Client peak frame 11808 dem_tick 11914: 15.015 ms (read 0.002, entities 15.004, messages 0.000, packet_end 0.007, panels 0.000, spectator 0.000, glyphs 0.000, other 0.002)
+PostDataUpdate peak frame 11808 dem_tick 11914: 14.924 ms
+slowest lazy model: #205 14.889 ms
+Render start peak frame 15710 dem_tick 15852: 14.575 ms
+peak resources (ms): lookup 0.000, OnNewModel 0.006, model misses 1 14.269 (peak #200 14.269), sound misses 0 0.000 (peak #0 0.000)
+Physics peak frame 5852 dem_tick 5945: 1.104 ms
+IVP search peak frame 14628 dem_tick 14761: 0.907 ms
+Release peak frame 18586 dem_tick 18730: 0.578 ms
+Render glyph misses peak 14.111 ms at dem_tick 352
+glyphs (ms): 19 raster 13.619, 19 uploads 0.480 (downloads 19, material lock 0.034)
+longest raster: Trebuchet MS #37 height 24 U+79D2 12.232 ms, longest upload: Trebuchet MS #37 first U+0031 count 1 0.043 ms
+frame 677 tick 778: 66.064 ms (render 65.589, client 0.184, cl_dll 0.009, sound 0.187)
+client stages: read 0.068, entities 0.107, messages 0.000, packet_end 0.007, panels 0.000, spectator 0.000, other 0.001
+glyph misses (ms): client 0.000, render 0.000
+dem_tick 762: start 0.332, world_list 0.047, world 0.121, entity_list 0.023, opaque 0.202, translucent 0.015
+shadows 0.048, lightmaps 0.000, effects 0.000, vgui 0.140, swap 0.000, end 64.553, other 0.107
+end mode 2: prepare 0.000, wait 64.543, complete 0.002, begin_queue 0.001, submit 0.006, tail 0.000
+previous job dem_tick 758: dispatch 0.010, execute 65.870 (present 59.709)
+present stages: swaps 1, calls 1, lock 0.000, flush 0.000, end_scene 0.000, prepare 0.001, api 59.706, cleanup 0.001, begin_scene 0.000
+frame 271 tick 372: 16.110 ms (render 15.796, client 0.086, cl_dll 0.007, sound 0.063)
+glyphs (ms): 19 raster 13.619, 19 uploads 0.480 (downloads 19, material lock 0.034)
+longest raster: Trebuchet MS #37 height 24 U+79D2 12.232 ms, longest upload: Trebuchet MS #37 first U+0031 count 1 0.043 ms
+frame 11808 tick 11909: 16.046 ms (render 0.837, client 15.015, cl_dll 0.008, sound 0.154)
+frame 15710 tick 15811: 15.254 ms (render 15.039, client 0.136, cl_dll 0.005, sound 0.027)
+frame 18190 tick 18291: 11.916 ms (render 0.749, client 11.105, cl_dll 0.010, sound 0.031)
+client stages: read 11.057, entities 0.043, messages 0.000, packet_end 0.003, panels 0.000, spectator 0.000, other 0.002
+peak resources (ms): lookup 0.000, OnNewModel 0.000, model misses 0 0.000 (peak #0 0.000), sound misses 0 0.000 (peak #0 0.000)
+glyph misses (ms): client 0.000, render 0.000
+dem_tick 18335: start 0.278, world_list 0.041, world 0.069, entity_list 0.022, opaque 0.056, translucent 0.014
+shadows 0.014, lightmaps 0.000, effects 0.000, vgui 0.169, swap 0.000, end 0.008, other 0.077
+end mode 2: prepare 0.000, wait 0.000, complete 0.002, begin_queue 0.001, submit 0.005, tail 0.000
+previous job dem_tick 18331: dispatch 0.009, execute 0.812 (present 0.169)
+present stages: swaps 1, calls 1, lock 0.000, flush 0.000, end_scene 0.000, prepare 0.001, api 0.167, cleanup 0.001, begin_scene 0.000
+=== End timedemo run 1 ===
+
+=== Timedemo build f2c294dd11e78ef5b9796a53d5b8da35c450955a, process run 1, demo heavy01.dem ===
+CSV: flashlight shadows on, series order 2
+interfaces: TimeDemoRender018 client 1 surface 1, TimeDemoMaterial005 connected 1, learned model requests 0
+profiling: detailed
+host mean (us): 18668 frames, wall 1090.14, render 842.24, client 113.84, cl_dll 6.60, sound 42.59
+render mean (us): start 297.04, world+list 113.28, opaque 71.34, translucent 28.72, vgui 151.56, end 25.11 (wait 16.73)
+vgui mean (us): simulate 20.31, paint 131.26
+paint mean (us): UI 22.56, client 103.61, tools 3.24, other 1.84
+start mean (us): lock 0.11, interpolate 1.16, view 11.45, animations 28.19, changed 7.18, simulate 100.07, physics 73.91, bones 27.14, effects 29.23, particles 15.58, visible 2.36
+simulate mean (us): client thinks 80.29, entities and setup 19.79
+queue mean (us): execute 729.27 (Present API 157.85)
+18668 frames 20.352 seconds 917.26 fps ( 1.09 ms/f) 98.245 fps variability
+1% low 396.24 fps, 0.1% low 126.91 fps, 99th percentile  1.73 ms/f, max 40.35 ms/f
+Device Present: 18668 queued jobs, 6 over 4 ms, peak 39.700 ms at dem_tick 758
+queued creates: 1 jobs, VS 2, PS 1, textures 0, 0.066 ms total, 0 stalled jobs with creates
+Present returns (ms): 18667 intervals, mean 1.090, over 4 ms 13, peak 40.983 (gap 1.283, API 39.700), host frame 677, job dem_tick 758
+single Present <=4 ms: 18662 samples, mean 0.154 ms, 0.180 million render thread cycles
+single Present >4 ms: 6 samples, mean 11.450 ms, 0.180 million render thread cycles
+all stalled jobs: longest Present overlap totals (ms): host wait 66.388, glyph lock 0.000
+peak device: windowed 0, 9Ex 1, buffers 1, swap effect 1, interval 0x80000000
+Present stall: job dem_tick 758 API 39.700 ms, host frame 677 wait 38.990 ms, wall 40.353 ms
+queue (ms): dispatch 0.009, execute 40.249, calls 1, longest API overlap with host wait 38.978
+previous Present (ms): API 0.136, gap to stalled call 1.283
+longest Present: render thread 0.180 million cycles
+Present stall: job dem_tick 4258 API 4.321 ms, host frame 4166 wait 3.381 ms, wall 4.810 ms
+queue (ms): dispatch 0.011, execute 4.730, calls 1, longest API overlap with host wait 3.373
+previous Present (ms): API 0.163, gap to stalled call 1.173
+longest Present: render thread 0.174 million cycles
+Present stall: job dem_tick 5883 API 6.489 ms, host frame 5791 wait 6.157 ms, wall 7.207 ms
+queue (ms): dispatch 0.010, execute 7.249, calls 1, longest API overlap with host wait 6.146
+previous Present (ms): API 0.174, gap to stalled call 1.077
+longest Present: render thread 0.181 million cycles
+Present stall: job dem_tick 11914 API 4.701 ms, host frame 11809 wait 9.626 ms, wall 11.043 ms
+queue (ms): dispatch 0.006, execute 10.930, calls 1, longest API overlap with host wait 4.701
+previous Present (ms): API 0.162, gap to stalled call 12.285
+longest Present: render thread 0.184 million cycles
+Present stall: job dem_tick 12888 API 6.102 ms, host frame 12772 wait 5.816 ms, wall 6.666 ms
+queue (ms): dispatch 0.013, execute 6.604, calls 1, longest API overlap with host wait 5.807
+previous Present (ms): API 0.139, gap to stalled call 0.680
+longest Present: render thread 0.184 million cycles
+Present stall: job dem_tick 18149 API 7.384 ms, host frame 18005 wait 7.640 ms, wall 8.484 ms
+queue (ms): dispatch 0.008, execute 8.319, calls 1, longest API overlap with host wait 7.384
+previous Present (ms): API 0.163, gap to stalled call 1.139
+longest Present: render thread 0.180 million cycles
+Round frame 3897 dem_tick 3981 (ms): wall 2.793, round_start 0.429, props 0.386, release 0.473, 14 bodies, 224 parts, detach 0.229, destroy 0.112
+Round frame 7889 dem_tick 7990 (ms): wall 2.633, round_start 0.409, props 0.364, release 0.000, 0 bodies, 0 parts, detach 0.000, destroy 0.000
+Round frame 12021 dem_tick 12133 (ms): wall 2.264, round_start 0.404, props 0.362, release 0.000, 0 bodies, 0 parts, detach 0.000, destroy 0.000
+Round frame 14915 dem_tick 15050 (ms): wall 2.912, round_start 0.580, props 0.531, release 0.614, 10 bodies, 160 parts, detach 0.339, destroy 0.109
+Round frame 18586 dem_tick 18730 (ms): wall 2.882, round_start 0.554, props 0.511, release 0.552, 16 bodies, 256 parts, detach 0.264, destroy 0.145
+Client peak frame 11808 dem_tick 11914: 5.834 ms (read 0.003, entities 5.821, messages 0.000, packet_end 0.008, panels 0.000, spectator 0.000, glyphs 0.000, other 0.002)
+PostDataUpdate peak frame 11808 dem_tick 11914: 5.728 ms
+slowest lazy model: #205 5.691 ms
+Render start peak frame 15710 dem_tick 15852: 6.351 ms
+peak resources (ms): lookup 0.000, OnNewModel 0.004, model misses 1 6.062 (peak #200 6.062), sound misses 0 0.000 (peak #0 0.000)
+Physics peak frame 5852 dem_tick 5945: 1.163 ms
+IVP search peak frame 5852 dem_tick 5945: 0.849 ms
+Release peak frame 12020 dem_tick 12128: 0.662 ms
+Render glyph misses peak 4.045 ms at dem_tick 12457
+glyphs (ms): 13 raster 3.585, 13 uploads 0.449 (downloads 13, material lock 0.026)
+longest raster: Counter-Strike #130 height 126 U+0048 1.523 ms, longest upload: Counter-Strike #130 first U+0050 count 1 0.089 ms
+frame 677 tick 778: 40.353 ms (render 39.973, client 0.176, cl_dll 0.010, sound 0.095)
+client stages: read 0.048, entities 0.119, messages 0.000, packet_end 0.007, panels 0.000, spectator 0.000, other 0.001
+peak resources (ms): lookup 0.000, OnNewModel 0.000, model misses 0 0.000 (peak #0 0.000), sound misses 0 0.000 (peak #0 0.000)
+glyph misses (ms): client 0.000, render 0.000
+dem_tick 762: start 0.284, world_list 0.047, world 0.119, entity_list 0.028, opaque 0.193, translucent 0.015
+shadows 0.064, lightmaps 0.000, effects 0.000, vgui 0.130, swap 0.000, end 38.999, other 0.092
+end mode 2: prepare 0.000, wait 38.990, complete 0.003, begin_queue 0.001, submit 0.004, tail 0.000
+previous job dem_tick 758: dispatch 0.009, execute 40.249 (present 39.704)
+present stages: swaps 1, calls 1, lock 0.000, flush 0.000, end_scene 0.000, prepare 0.002, api 39.700, cleanup 0.001, begin_scene 0.001
+frame 680 tick 781: 12.952 ms (render 12.640, client 0.065, cl_dll 0.008, sound 0.058)
+client stages: read 0.002, entities 0.057, messages 0.000, packet_end 0.003, panels 0.000, spectator 0.000, other 0.001
+peak resources (ms): lookup 0.000, OnNewModel 0.000, model misses 0 0.000 (peak #0 0.000), sound misses 0 0.000 (peak #0 0.000)
+glyph misses (ms): client 0.000, render 0.000
+dem_tick 762: start 0.321, world_list 0.064, world 0.107, entity_list 0.031, opaque 0.102, translucent 0.014
+shadows 0.029, lightmaps 0.000, effects 0.000, vgui 0.141, swap 0.000, end 11.744, other 0.086
+end mode 2: prepare 0.000, wait 11.735, complete 0.003, begin_queue 0.001, submit 0.004, tail 0.000
+previous job dem_tick 762: dispatch 0.010, execute 12.890 (present 0.176)
+present stages: swaps 1, calls 1, lock 0.000, flush 0.000, end_scene 0.000, prepare 0.002, api 0.172, cleanup 0.001, begin_scene 0.000
+frame 11809 tick 11910: 11.043 ms (render 10.794, client 0.069, cl_dll 0.007, sound 0.146)
+client stages: read 0.002, entities 0.058, messages 0.000, packet_end 0.007, panels 0.000, spectator 0.000, other 0.001
+peak resources (ms): lookup 0.000, OnNewModel 0.003, model misses 0 0.000 (peak #0 0.000), sound misses 0 0.000 (peak #0 0.000)
+glyph misses (ms): client 0.000, render 0.000
+dem_tick 11914: start 0.784, world_list 0.033, world 0.042, entity_list 0.013, opaque 0.018, translucent 0.012
+shadows 0.005, lightmaps 0.000, effects 0.000, vgui 0.148, swap 0.000, end 9.633, other 0.093
+end mode 2: prepare 0.000, wait 9.626, complete 0.003, begin_queue 0.001, submit 0.004, tail 0.000
+previous job dem_tick 11914: dispatch 0.006, execute 10.930 (present 4.705)
+present stages: swaps 1, calls 1, lock 0.000, flush 0.000, end_scene 0.000, prepare 0.001, api 4.701, cleanup 0.001, begin_scene 0.000
+frame 18005 tick 18106: 8.484 ms (render 8.174, client 0.028, cl_dll 0.009, sound 0.169)
+frame 5791 tick 5892: 7.207 ms (render 6.922, client 0.110, cl_dll 0.007, sound 0.120)
+=== End timedemo run 1 ===
