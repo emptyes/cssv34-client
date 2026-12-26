@@ -90,8 +90,6 @@ static char *GetBaseDir( const char *pszBuffer )
 
 #ifdef WIN32
 
-extern int ClearStandbyList();
-
 //-----------------------------------------------------------------------------
 // Purpose: true if the command line has the given parameter as a separate word
 //-----------------------------------------------------------------------------
@@ -186,17 +184,7 @@ int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
 	
 	// execute main function
 	LauncherMain_t main = (LauncherMain_t)GetProcAddress( launcher, "LauncherMain" );
-	int launcherStatus = main( hInstance, hPrevInstance, lpCmdLine, nCmdShow );
-	int standbyStatus = ClearStandbyList();
-
-	if (standbyStatus != 0)
-	{
-		char buf[256];
-		sprintf(buf, "ClearStandbyList status %i\n", standbyStatus);
-		OutputDebugString(buf);
-	}
-
-	return launcherStatus;
+	return main( hInstance, hPrevInstance, lpCmdLine, nCmdShow );
 }
 
 #elif defined (POSIX)
