@@ -80,6 +80,13 @@ Read [Build Instructions](https://github.com/sl1mshady-cs/cssv34-client/blob/mas
   - `-dxvk` ("Vulkan renderer (DXVK)" in css_launcher) renders through [DXVK](https://github.com/doitsujin/dxvk)
     (Direct3D 9 implemented on Vulkan), shipped in `bin/dxvk`. Without the option the system Direct3D 9 is used.
     Whether it is faster depends on the GPU and driver: compare both with `timedemo`.
+  - `-preloadflashlight` enables an experimental Windows test. During texture preloading, the first
+    eligible single-threaded pass submits two zero-area triangles with flashlight shadows enabled.
+    This exercises basic LightmappedGeneric and VertexLitGeneric shaders. It requires an existing
+    spotlight texture and depth target. It leaves the player's flashlight and quality settings alone.
+    With the option enabled, SourceBench.txt reports the number of draw requests (0–2, or -1 if
+    the counter is unavailable). A request does not confirm that the driver compiled a shader.
+    The option is off by default. Its effect on frame time has yet to be measured.
 - **Benchmarking.** `timedemo <demo>` prints, besides the average FPS, the 1% and 0.1% low FPS
   (average FPS of the slowest 1% / 0.1% of frames), the 99th percentile and the longest frame time.
   The same values are appended to `SourceBench.csv`. Fields such as the command line and

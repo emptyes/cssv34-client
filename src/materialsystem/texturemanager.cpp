@@ -31,6 +31,7 @@
 #include "ctype.h"
 #include "utlqueue.h"
 #include "tier0/icommandline.h"
+#include "tier1/KeyValues.h"
 #include "ctexturecompositor.h"
 
 #include "vprof_telemetry.h"
@@ -729,6 +730,7 @@ public:
 	virtual CTextureCompositorTemplate* FindTextureCompositorTemplate( const char* pName ) OVERRIDE;
 
 protected:
+	void PreloadFlashlight( IMaterial *pPrevious );
 	ITextureInternal *FindTexture( const char *textureName );
 	ITextureInternal *LoadTexture( const char *textureName, const char *pTextureGroupName, int nAdditionalCreationFlags = 0, bool bDownload = true );
 
@@ -1945,6 +1947,109 @@ static void ForceTextureIntoHardware( ITexture *pTexture, IMaterial *pMaterial, 
 	pMesh->Draw();
 }
 
+static ConVar mat_flashlight_preload_draws( "mat_flashlight_preload_draws", "0", FCVAR_HIDDEN | FCVAR_DONTRECORD );
+
+static bool DrawFlashlightPreload( IMatRenderContext *pContext, IMaterialInternal *pMaterial )
+{
+	if ( !pMaterial->IsPrecached() || pMaterial->IsErrorMaterial() || !g_pShaderAPI->CanDownloadTextures() )
+		return false;
+
+	pContext->Bind( pMaterial );
+	IMesh *pMesh = pContext->GetDynamicMesh( true );
+	if ( !pMesh )
+		return false;
+
+	CMeshBuilder mesh;
+	mesh.Begin( pMesh, MATERIAL_TRIANGLES, 1 );
+	for ( int i = 0; i < 3; ++i )
+	{
+		mesh.Position3f( 0.0f, 0.0f, 0.0f );
+		mesh.Normal3f( 0.0f, 0.0f, 1.0f );
+		mesh.TexCoord2f( 0, 0.0f, 0.0f );
+		mesh.AdvanceVertex();
+	}
+	mesh.End();
+	pMesh->Draw();
+	return true;
+}
+
+static IMaterialInternal *CreateFlashlightPreloadMaterial( const char *pName, const char *pShader, bool bModel )
+{
+	KeyValues *pParams = new KeyValues( pShader );
+	pParams->SetString( "$basetexture", "white" );
+	if ( bModel )
+		pParams->SetInt( "$model", 1 );
+
+	IMaterialInternal *pMaterial = IMaterialInternal::CreateMaterial( pName, TEXTURE_GROUP_OTHER, pParams );
+	pMaterial->IncrementReferenceCount();
+	pMaterial->Precache();
+	return pMaterial;
+}
+
+void CTextureManager::PreloadFlashlight( IMaterial *pPrevious )
+{
+	static bool s_bStarted = false;
+	if ( !ThreadInMainThread() || s_bStarted || !CommandLine()->CheckParm( "-preloadflashlight" ) )
+		return;
+
+	if ( MaterialSystem()->GetThreadMode() != MATERIAL_SINGLE_THREADED || MaterialSystem()->IsInFrame() ||
+		!g_pShaderAPI->CanDownloadTextures() || g_config.dxSupportLevel < 90 || !g_config.SupportFlashlight() ||
+		!g_config.ShadowDepthTexture() || !HardwareConfig()->SupportsPixelShaders_2_b() || g_config.bDrawFlat )
+		return;
+
+	CMatRenderContextPtr pContext( MaterialSystem() );
+	if ( !pContext || pContext->GetCallQueue() || pContext->GetCurrentMaterial() != pPrevious ||
+		pContext->GetCurrentProxy() || pPrevious->HasProxy() || pContext->GetFlashlightMode() ||
+		pContext->GetCurrentNumBones() || pContext->GetRenderTarget() )
+		return;
+
+	ITexture *pDepth = FindTexture( "_rt_ShadowDepthTexture_0" );
+	ITexture *pSpot = FindTexture( HardwareConfig()->SupportsBorderColor() ?
+		"effects/flashlight_border" : "effects/flashlight001" );
+	if ( IsErrorTexture( pSpot ) || IsErrorTexture( pDepth ) || !pDepth->IsRenderTarget() || pDepth->GetActualWidth() <= 0 )
+		return;
+
+	s_bStarted = true;
+	pContext->Flush();
+	IMaterialInternal *pWorld = CreateFlashlightPreloadMaterial( "___preload_flashlight_world", "LightmappedGeneric", false );
+	IMaterialInternal *pModel = CreateFlashlightPreloadMaterial( "___preload_flashlight_model", "VertexLitGeneric", true );
+
+	VMatrix previousMatrix, matrix;
+	ITexture *pPreviousDepth;
+	const FlashlightState_t previousState = g_pShaderAPI->GetFlashlightStateEx( previousMatrix, &pPreviousDepth );
+	FlashlightState_t state;
+	state.m_vecLightOrigin.Init( 0.0f, 0.0f, 1.0f );
+	state.m_quatOrientation.Init( 0.0f, 0.0f, 0.0f, 1.0f );
+	state.m_NearZ = 4.0f;
+	state.m_FarZ = 750.0f;
+	state.m_fHorizontalFOVDegrees = state.m_fVerticalFOVDegrees = 45.0f;
+	state.m_fQuadraticAtten = state.m_fConstantAtten = 0.0f;
+	state.m_fLinearAtten = 100.0f;
+	state.m_Color[0] = state.m_Color[1] = state.m_Color[2] = 1.0f;
+	state.m_Color[3] = 0.0f;
+	state.m_pSpotlightTexture = pSpot;
+	state.m_nSpotlightTextureFrame = 0;
+	state.m_bEnableShadows = true;
+	state.m_flShadowMapResolution = pDepth->GetActualWidth();
+	matrix.Identity();
+
+	pContext->SetFlashlightMode( true );
+	pContext->SetFlashlightStateEx( state, matrix, pDepth );
+	int draws = DrawFlashlightPreload( pContext, pWorld ) ? 1 : 0;
+	if ( DrawFlashlightPreload( pContext, pModel ) )
+		++draws;
+	pContext->Flush();
+	pContext->SetFlashlightMode( false );
+	pContext->SetFlashlightStateEx( previousState, previousMatrix, pPreviousDepth );
+	pContext->Bind( pPrevious );
+
+	pModel->DecrementReferenceCount();
+	IMaterialInternal::DestroyMaterial( pModel );
+	pWorld->DecrementReferenceCount();
+	IMaterialInternal::DestroyMaterial( pWorld );
+	mat_flashlight_preload_draws.SetValue( draws );
+}
+
 //-----------------------------------------------------------------------------
 // Reloads all textures
 //-----------------------------------------------------------------------------
@@ -1968,6 +2073,8 @@ void CTextureManager::ForceAllTexturesIntoHardware( void )
 		// Put the texture back onto the board
 		ForceTextureIntoHardware( m_TextureList[i], pMaterial, pBaseTextureVar );
 	}
+	if ( IsWindows() )
+		PreloadFlashlight( pMaterial );
 	pMaterial->DecrementReferenceCount();
 }
 

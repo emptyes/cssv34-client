@@ -2272,6 +2272,11 @@ void CDemoPlayer::WriteTimeDemoResults( void )
 	report( "    HUD precache: DefaultSmall #%u, CSweaponsSmall #%u\n",
 		g_TimeDemoRender.nameFont, g_TimeDemoRender.iconFont );
 	report( "    profiling: %s\n", m_bDetailedTimeDemo ? "detailed" : "light" );
+	if ( CommandLine()->CheckParm( "-preloadflashlight" ) )
+	{
+		ConVarRef draws( "mat_flashlight_preload_draws", true );
+		report( "    flashlight preload: %d draws requested\n", draws.IsValid() ? draws.GetInt() : -1 );
+	}
 	const HostTotals_t &h = m_HostTotals;
 	if ( h.count )
 	{
