@@ -14,6 +14,10 @@ on:
         type: choice
         options: [optimize, 'off', instrument]
         default: optimize
+      flashlight:
+        description: 'Include the offline flashlight warm-up test in a non-release build'
+        type: boolean
+        default: false
       heavy01:
         description: 'Separate offline heavy01 launcher and benchmark script for an existing game folder'
         type: boolean
@@ -105,8 +109,8 @@ jobs:
       with:
         submodules: recursive
 
-    - name: Test heavy01 runner
-      if: inputs.heavy01
+    - name: Test offline runners
+      if: inputs.heavy01 || inputs.flashlight
       run: python bench/test_heavy01.py
 
     - name: Set up MSVC environment
@@ -273,6 +277,13 @@ jobs:
       run: |
         Copy-Item -Recurse -Force src\game\cstrike_content\* win64_build\cstrike\
         Get-ChildItem -Recurse win64_build\cstrike\resource | Format-Table FullName, Length
+
+    - name: Add flashlight test to the game archive
+      if: inputs.flashlight && github.ref != 'refs/heads/master'
+      shell: pwsh
+      run: |
+        Copy-Item win64_build/hl2_launcher.exe win64_build/heavy01_launcher.exe
+        Get-Content bench/flashlight.cmd | Set-Content -Encoding ascii win64_build/flashlight.cmd
 
     - name: Pack game and debug symbols
       shell: pwsh
